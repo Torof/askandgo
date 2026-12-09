@@ -14,7 +14,7 @@ import { File } from 'expo-file-system';
 import { parseGpxToGeoJson, GpxParseError } from '@/utils/parse-gpx';
 import { enrichTraceElevation } from '@/utils/trace-elevation';
 import { haptic } from '@/lib/haptics';
-import { Globe, Hand, Lock, MoreHorizontal, List, Pencil, Share2, Trash2, MapPinCheck, BarChart3, Calendar, Clock, Users, Route, Mountain, MapPin as MapPinIcon, Flag, X as XIcon, Navigation, Car, Maximize2, MapPinned } from 'lucide-react-native';
+import { Globe, Hand, Lock, MoreHorizontal, List, Pencil, Share2, Trash2, MapPinCheck, Route, MapPin as MapPinIcon, X as XIcon, Navigation, Maximize2, MapPinned } from 'lucide-react-native';
 import { getFriendlyError } from '@/utils/friendly-error';
 import { reliabilityService } from '@/services/reliability-service';
 import { PresenceQrModal } from './presence-qr-modal';
@@ -23,7 +23,7 @@ import { askPermission } from '@/lib/permissions';
 import { PresenceScannerModal } from './presence-scanner-modal';
 import { LeaveActivityModal } from './leave-activity-modal';
 import { CancelActivityModal } from './cancel-activity-modal';
-import { fontSizes, fonts, spacing, radius, glow, shadows } from '@/constants/theme';
+import { fontSizes, spacing, radius, glow, shadows } from '@/constants/theme';
 import { type AppColors } from '@/constants/colors';
 import { useColors } from '@/hooks/use-theme';
 import { PressableScale } from '@/components/pressable-scale';
@@ -34,7 +34,6 @@ import { parsePgIntervalMs } from '@/utils/parse-pg-interval';
 import { participationService, type Participation } from '@/services/participation-service';
 import { getActivityTimeStatus, getStatusColor, getRemainingPlaces } from '@/utils/activity-status';
 import { FavoriteButton } from '@/components/favorite-button';
-import { formatLevelRange } from '@/constants/sport-levels';
 import { AppMapView, type MapPin } from './map-view';
 import { MapStyleButton } from './map-style-button';
 import { MapLegend } from './map-legend';
@@ -49,7 +48,6 @@ import { wallService } from '@/services/wall-service';
 import { useMessageStore } from '@/store/message-store';
 import { ReportModal } from './report-modal';
 import { ShareActivitySheet } from './share-activity-sheet';
-import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Rect } from 'react-native-svg';
 import { TransportSection, type TransportSectionHandle } from './transport-section';
 import { GearSection, type GearSectionHandle } from './gear-section';
 import { MyOutingCard, type MyOutingCardHandle } from './my-outing-card';
@@ -58,11 +56,10 @@ import { ActivityDescription } from './activity-description';
 import { transportService } from '@/services/transport-service';
 import { distanceMeters, distanceToPolylineMeters } from '@/utils/geo';
 import { useKeyboardDockPadding } from '@/hooks/use-keyboard-dock-padding';
-import { SportIcon } from '@/components/sport-icon';
+import { ActivitySummary } from './activity-summary';
 import { ChatBackdrop } from '@/components/chat-backdrop';
 import { formatMeetingLabel, MEETING_LABEL_INLINE_MAX } from '@/utils/meeting-label';
 import { isMockedFix } from '@/utils/mock-location';
-import { formatDurationMs, multiDayRange } from '@/utils/activity-time';
 
 export type ActivityTab = 'info' | 'transport' | 'gear' | 'chat';
 
@@ -95,7 +92,7 @@ export function ActivityDetail({
   onJoinRedirect,
   initialTab,
 }: ActivityDetailProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -323,9 +320,6 @@ export function ActivityDetail({
       ),
     });
   }, [navigation, isCreator, canShare, isPrivateLink, timeStatus, statusColor, activity.visibility, activity.id, t, handleShare, colors, styles]);
-
-  // « 3h30 », or « 2 j 4h » for a multi-day outing.
-  const formatDuration = (d: string): string => formatDurationMs(parsePgIntervalMs(d));
 
   const startsAtMs = new Date(activity.starts_at).getTime();
   const durationMs = parsePgIntervalMs(activity.duration);
@@ -801,13 +795,10 @@ export function ActivityDetail({
   const canRejoin = participation && ['withdrawn', 'refused'].includes(participation.status);
   const isActive = ['published', 'in_progress'].includes(activity.status);
   const sportAccent = sportCategoryColor(activity.sport_category, colors.cta);
-  // Drawer-chip tint (accent ~10% over white) as a SOLID color so it stays
-  // legible over the map while looking identical to the UA drawer chip.
-  const sportChipBg = (() => {
-    const h = sportAccent.replace('#', '');
-    const mix = (c: number) => Math.round(c * 0.1 + 255 * 0.9).toString(16).padStart(2, '0');
-    return `#${mix(parseInt(h.slice(0, 2), 16))}${mix(parseInt(h.slice(2, 4), 16))}${mix(parseInt(h.slice(4, 6), 16))}`;
-  })();
+  // Carpool line of the summary block — car rows only, like the drawer.
+  const carRows = (transportSummary ?? []).filter((r) => r.transport_type === 'car');
+  const carSeats = carRows.reduce((sum, r) => sum + (r.total_seats ?? 0), 0);
+  const carCities = [...new Set(carRows.flatMap((r) => r.cities ?? []))];
   // Logistics (transport / gear / seat requests) are sealed once the
   // activity starts — DB-side too, via 00233's `starts_at > NOW()` gate.
   // Hide the corresponding edit affordances so users don't tap into a
@@ -931,51 +922,6 @@ export function ActivityDetail({
                   <AppMapView center={heroCenter} zoom={heroZoom} pins={heroPins} routeLine={heroRoute} waypoints={heroRoute ? activity.trace_geojson?.waypoints : undefined} compassEnabled={false} />
                 </View>
               )}
-              {/* Poster grammar: sport flag alone top-left; scrim + meta line +
-                  title anchored at the bottom. */}
-              <View style={styles.heroPillCluster} pointerEvents="none">
-                {/* Same sport-chip grammar as the UA drawer (outline + tint +
-                    sport glyph), on a solid base for map legibility. */}
-                <View style={[styles.heroSportChip, { borderColor: sportAccent, backgroundColor: sportChipBg }]}>
-                  <SportIcon sportKey={activity.sport_key} size={15} color={sportAccent} />
-                  <AppText style={[styles.heroSportChipText, { color: sportAccent }]} numberOfLines={1}>
-                    {t(`sports.${activity.sport_key}`, activity.sport_key)}
-                  </AppText>
-                </View>
-              </View>
-              <Svg style={styles.heroScrim} pointerEvents="none" width="100%" height="130">
-                <Defs>
-                  <SvgLinearGradient id="heroScrim" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#000000" stopOpacity="0" />
-                    <Stop offset="1" stopColor="#000000" stopOpacity="0.55" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect x="0" y="0" width="100%" height="130" fill="url(#heroScrim)" />
-              </Svg>
-              <View style={styles.heroTitleWrap} pointerEvents="none">
-                {/* Bare meta line — vert vif icons carry the distinction (no
-                    pill chrome eating the map), shadowed white text. */}
-                <View style={styles.heroMetaLine}>
-                  {/* Ghost pills, settled: dark translucent, all-white content —
-                      no extra hues on the map. */}
-                  <View style={styles.heroMetaPill}>
-                    <Calendar size={12} color="#FFFFFF" strokeWidth={2.6} />
-                    <AppText style={styles.heroMetaText} numberOfLines={1}>
-                      {multiDayRange(activity.starts_at, activity.duration)
-                        ?? dayjs(activity.starts_at).locale(i18n.language).format(t('format.dateTimeAt', { defaultValue: 'ddd D MMM [à] H[h]mm' }))}
-                    </AppText>
-                  </View>
-                  <View style={styles.heroMetaPill}>
-                    <Users size={12} color="#FFFFFF" strokeWidth={2.6} />
-                    <AppText style={styles.heroMetaText} numberOfLines={1}>
-                      {activity.max_participants === null
-                        ? `${activity.participant_count}`
-                        : t('activity.placesShort', { defaultValue: '{{n}} places', n: `${remaining}/${activity.max_participants}` })}
-                    </AppText>
-                  </View>
-                </View>
-                <AppText style={styles.heroTitleOnMap} numberOfLines={3}>{activity.title}</AppText>
-              </View>
               {/* Single ⋯ button — the secondary map actions live in a small
                   anchored menu. Tapping the map itself is the fullscreen
                   shortcut, so nothing frequent is buried. */}
@@ -1043,8 +989,18 @@ export function ActivityDetail({
               )}
             </View>
 
-            {/* === FACTS === restrained grid, monochrome icons, short atomic
-                values only. Long text (locations) lives in "Le parcours". */}
+            {/* The UA drawer's block, opening the page (Scott 2026-12-09): the
+                drawer read better than the page it led to, so the page starts on
+                the very block the user just read, and goes on from there. */}
+            <View style={styles.summary}>
+              <ActivitySummary
+                activity={activity}
+                carSeats={carSeats}
+                carCities={carCities}
+                onCarpoolPress={showTabs ? () => setActiveTab('transport') : undefined}
+              />
+            </View>
+
             {/* Contextual banners — BELOW the hero so the flush-top map
                 never overlaps them. Only render when there's a state. */}
             {!isActive && (
@@ -1276,64 +1232,10 @@ export function ActivityDetail({
               </>
             )}
 
-            <AppText style={styles.secTitle}>{t('activity.factsSection', { defaultValue: 'En bref' })}</AppText>
-            <View style={styles.factsGrid}>
-              <View style={styles.factCell}>
-                <BarChart3 size={15} color={colors.cta} strokeWidth={2.4} />
-                <AppText style={styles.factLabel}>{t('meta.level')} :</AppText>
-                <AppText style={styles.factValue} numberOfLines={1}>{formatLevelRange(activity.level, activity.level_max)}</AppText>
-              </View>
-              <View style={styles.factCell}>
-                <Clock size={15} color={colors.cta} strokeWidth={2.4} />
-                <AppText style={styles.factLabel}>{t('meta.duration')} :</AppText>
-                <AppText style={styles.factValue} numberOfLines={1}>{formatDuration(activity.duration)}</AppText>
-              </View>
-              {activity.distance_km != null && activity.distance_km > 0 && (
-                <View style={styles.factCell}>
-                  <Route size={15} color={colors.cta} strokeWidth={2.4} />
-                  <AppText style={styles.factLabel}>{t('meta.distance')} :</AppText>
-                  <AppText style={styles.factValue} numberOfLines={1}>{`${Number(activity.distance_km).toLocaleString(i18n.language === 'fr' ? 'fr-FR' : 'en-US')} km`}</AppText>
-                </View>
-              )}
-              {activity.elevation_gain_m != null && activity.elevation_gain_m > 0 && (
-                <View style={styles.factCell}>
-                  <Mountain size={15} color={colors.cta} strokeWidth={2.4} />
-                  <AppText style={styles.factLabel}>{t('meta.elevation')} :</AppText>
-                  <AppText style={styles.factValue} numberOfLines={1}>{`${activity.elevation_gain_m.toLocaleString(i18n.language === 'fr' ? 'fr-FR' : 'en-US')} m`}</AppText>
-                </View>
-              )}
-              {/* Carpool teaser — a decision fact ("can I get a ride?"), so it
-                  lives with the facts (Scott 2026-07-09). Tapping jumps to
-                  the Transport tab (Scott 2026-07-10). */}
-              {(() => {
-                const carSummary = (transportSummary ?? []).filter((s) => s.transport_type === 'car');
-                if (carSummary.length === 0) return null;
-                const totalSeats = carSummary.reduce((sum, s) => sum + s.total_seats, 0);
-                const allCities = [...new Set(carSummary.flatMap((s) => s.cities ?? []).filter(Boolean))];
-                const value = [
-                  totalSeats > 0 ? `${totalSeats} ${t('transport.seats')}` : t('transport.type.car').toLowerCase(),
-                  allCities.length > 0 ? allCities.join(', ') : null,
-                ].filter(Boolean).join(' · ');
-                // Non-members have no tabs to jump to — plain fact.
-                return (
-                  <Pressable
-                    style={styles.factCell}
-                    onPress={showTabs ? () => setActiveTab('transport') : undefined}
-                    disabled={!showTabs}
-                    hitSlop={6}
-                  >
-                    <Car size={15} color={colors.cta} strokeWidth={2.4} />
-                    <AppText style={styles.factLabel}>{t('meta.carpool', { defaultValue: 'Covoit' })} :</AppText>
-                    <AppText style={styles.factValue} numberOfLines={1}>{value}</AppText>
-                  </Pressable>
-                );
-              })()}
-            </View>
-
-            {/* === LE PARCOURS === precise rendez-vous / objective are
-                members-only; the description is visible to everyone. The map
-                is now the hero, so no second map here. */}
-            {showTabs && (activity.meeting_lat != null || activity.objective_name) && (
+            {/* === LE PARCOURS === the precise rendez-vous is members-only; the
+                description is visible to everyone. The objective moved up into
+                the summary block (2026-12-09). */}
+            {showTabs && activity.meeting_lat != null && (
               <View style={styles.parcoursSection}>
                 <View style={styles.secDivider} />
                 <AppText style={styles.secTitle}>{t('activity.routeSection', { defaultValue: 'Le parcours' })}</AppText>
@@ -1361,18 +1263,6 @@ export function ActivityDetail({
                       <AppText style={[styles.locValue, stacked && styles.locValueStacked]}>{label}</AppText>
                       {!stacked && <AppText style={styles.locMapLink}>{t('activity.meetingMapLink')}</AppText>}
                     </Pressable>
-                  );
-                })()}
-                {showTabs && activity.objective_name && (() => {
-                  const stacked = activity.objective_name.length > MEETING_LABEL_INLINE_MAX;
-                  return (
-                    <View style={[styles.locRow, stacked && styles.locRowStacked]}>
-                      <View style={styles.locHead}>
-                        <Flag size={16} color={colors.textSecondary} strokeWidth={2.2} />
-                        <AppText style={styles.locLabelInline}>{t('meta.objective')} :</AppText>
-                      </View>
-                      <AppText style={[styles.locValue, stacked && styles.locValueStacked]}>{activity.objective_name}</AppText>
-                    </View>
                   );
                 })()}
               </View>
@@ -1690,8 +1580,10 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xl + 32 },
   // Info-tab v3 (map-hero) — Scott 2026-07-09.
   // Edge-to-edge, taller — breaks out of the content padding to fill the width.
+  // 230 (2026-12-09): nothing on the map any more — the title and facts moved
+  // below it, into the drawer's block.
   mapHero: {
-    height: 300,
+    height: 230,
     overflow: 'hidden',
     marginHorizontal: -spacing.lg,
     marginTop: -spacing.lg,
@@ -1700,44 +1592,6 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
     // Square bottom corners: the map meets the page in a straight line (Scott 2026-11-03).
   },
-  heroScrim: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  heroMetaLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7, flexWrap: 'wrap' },
-  heroMetaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(0,0,0,0.38)',
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  heroMetaText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
-  // Pills stacked in a single top-left cluster.
-  heroPillCluster: {
-    position: 'absolute',
-    top: spacing.md,
-    left: spacing.md,
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: 7,
-  },
-  // UA-drawer sport-chip grammar, solid base for map legibility.
-  heroSportChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderWidth: 1.5,
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  heroSportChipText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
   mapMenuWrap: { position: 'absolute', top: spacing.sm, right: spacing.sm, alignItems: 'flex-end' },
   mapMenuBtn: {
     width: 36,
@@ -1766,33 +1620,9 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     paddingVertical: spacing.sm + 2,
   },
   mapMenuItemText: { color: colors.textPrimary, fontSize: fontSizes.sm, fontWeight: '600' },
+  summary: { marginBottom: spacing.md, paddingHorizontal: 2 },
   // Open editorial section — no box; the map is the hero, this is copy.
   parcoursSection: { marginBottom: spacing.md, paddingHorizontal: 2 },
-  heroTitleWrap: { position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md },
-  heroTitleOnMap: {
-    color: '#FFFFFF',
-    fontSize: fontSizes.xxl,
-    fontFamily: fonts.title,
-    letterSpacing: -0.5,
-    lineHeight: 30,
-    textShadowColor: 'rgba(0,0,0,0.7)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 11,
-  },
-  // One fact per line — the hero absorbed date/places/sport, so the page
-  // can afford the vertical air; icon + value read calmly.
-  factsGrid: {
-    paddingHorizontal: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  factCell: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    paddingVertical: spacing.xs + 3,
-  },
-  factLabel: { color: colors.textMuted, fontSize: fontSizes.sm, fontWeight: '700' },
-  factValue: { color: colors.textPrimary, fontSize: fontSizes.md, fontWeight: '700' },
   // Stylised section label — small vert vif bar + spaced small caps.
   // Quietly hierarchical, echoes the site's SectionLabel grammar.
   // Airbnb-style section headers: bold sentence-case titles, soft dividers
