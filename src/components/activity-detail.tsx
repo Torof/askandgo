@@ -57,6 +57,7 @@ import { transportService } from '@/services/transport-service';
 import { distanceMeters, distanceToPolylineMeters } from '@/utils/geo';
 import { useKeyboardDockPadding } from '@/hooks/use-keyboard-dock-padding';
 import { ActivitySummary } from './activity-summary';
+import { SportIcon } from '@/components/sport-icon';
 import { ChatBackdrop } from '@/components/chat-backdrop';
 import { formatMeetingLabel, MEETING_LABEL_INLINE_MAX } from '@/utils/meeting-label';
 import { isMockedFix } from '@/utils/mock-location';
@@ -922,6 +923,25 @@ export function ActivityDetail({
                   <AppMapView center={heroCenter} zoom={heroZoom} pins={heroPins} routeLine={heroRoute} waypoints={heroRoute ? activity.trace_geojson?.waypoints : undefined} compassEnabled={false} />
                 </View>
               )}
+              {/* Sport + kind on the map, title below (Scott 2026-12-09, planche
+                  v3): solid light pills stay legible on any map style, no
+                  scrim needed. Same order as the drawer, just lifted up. */}
+              <View style={styles.heroPills} pointerEvents="none">
+                <View style={[styles.heroPill, styles.heroSportPill, { borderColor: sportAccent }]}>
+                  <SportIcon sportKey={activity.sport_key} size={15} color={sportAccent} />
+                  <AppText style={[styles.heroSportText, { color: sportAccent }]} numberOfLines={1}>
+                    {t(`sports.${activity.sport_key}`, { defaultValue: activity.sport_key })}
+                  </AppText>
+                </View>
+                <View style={styles.heroPill}>
+                  {(activity.visibility === 'private_link' || activity.visibility === 'private_link_approval') && (
+                    <Lock size={12} color="#B45309" strokeWidth={2.6} />
+                  )}
+                  <AppText style={[styles.heroKindText, { color: sportAccent }]} numberOfLines={1}>
+                    {t('map.peerOuting', { defaultValue: 'Sortie entre passionnés' })}
+                  </AppText>
+                </View>
+              </View>
               {/* Single ⋯ button — the secondary map actions live in a small
                   anchored menu. Tapping the map itself is the fullscreen
                   shortcut, so nothing frequent is buried. */}
@@ -998,6 +1018,7 @@ export function ActivityDetail({
                 carSeats={carSeats}
                 carCities={carCities}
                 onCarpoolPress={showTabs ? () => setActiveTab('transport') : undefined}
+                showHeader={false}
               />
             </View>
 
@@ -1238,7 +1259,10 @@ export function ActivityDetail({
             {showTabs && activity.meeting_lat != null && (
               <View style={styles.parcoursSection}>
                 <View style={styles.secDivider} />
-                <AppText style={styles.secTitle}>{t('activity.routeSection', { defaultValue: 'Le parcours' })}</AppText>
+                <View style={styles.secHead}>
+                  <View style={[styles.secBar, { backgroundColor: sportAccent }]} />
+                  <AppText style={styles.secTitle}>{t('activity.routeSection', { defaultValue: 'Le parcours' })}</AppText>
+                </View>
                 {/* Always shown once there is a pin (00441): « Puy-Chalvin ·
                     parking de la ferme », locality first, the creator's free
                     text as precision. Tap → full-screen map, where « Y aller »
@@ -1271,7 +1295,10 @@ export function ActivityDetail({
             {activity.description != null && activity.description !== '' && (
               <View style={styles.parcoursSection}>
                 <View style={styles.secDivider} />
-                <AppText style={styles.secTitle}>{t('activity.description')}</AppText>
+                <View style={styles.secHead}>
+                  <View style={[styles.secBar, { backgroundColor: sportAccent }]} />
+                  <AppText style={styles.secTitle}>{t('activity.description')}</AppText>
+                </View>
                 <ActivityDescription description={activity.description} />
               </View>
             )}
@@ -1280,7 +1307,10 @@ export function ActivityDetail({
                 (last on purpose: the social-proof recall right above the CTA). */}
             <View style={styles.parcoursSection}>
               <View style={styles.secDivider} />
-              <AppText style={styles.secTitle}>{t('activity.participantsSection', { defaultValue: 'Participants' })}</AppText>
+              <View style={styles.secHead}>
+                <View style={[styles.secBar, { backgroundColor: sportAccent }]} />
+                <AppText style={styles.secTitle}>{t('activity.participantsSection', { defaultValue: 'Participants' })}</AppText>
+              </View>
               <OrganizerCard
                 activityId={activity.id}
                 creatorId={activity.creator_id}
@@ -1592,6 +1622,24 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
     // Square bottom corners: the map meets the page in a straight line (Scott 2026-11-03).
   },
+  heroPills: { position: 'absolute', top: spacing.md, left: spacing.md, right: 64, alignItems: 'flex-start', gap: 6 },
+  heroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderRadius: radius.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  heroSportPill: { borderWidth: 1.5 },
+  heroSportText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  heroKindText: { fontSize: fontSizes.xs, fontWeight: '700' },
   mapMenuWrap: { position: 'absolute', top: spacing.sm, right: spacing.sm, alignItems: 'flex-end' },
   mapMenuBtn: {
     width: 36,
@@ -1627,12 +1675,15 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
   // Quietly hierarchical, echoes the site's SectionLabel grammar.
   // Airbnb-style section headers: bold sentence-case titles, soft dividers
   // BETWEEN sections (never glued to the title).
+  // Small bar in the sport colour before each section title (planche v3,
+  // Scott 2026-12-09) — cuts the page into blocks without weighing it down.
+  secHead: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: spacing.sm },
+  secBar: { width: 4, height: 18, borderRadius: 2 },
   secTitle: {
     color: colors.textPrimary,
     fontSize: fontSizes.lg,
     fontWeight: '700',
     letterSpacing: -0.3,
-    marginBottom: spacing.sm,
   },
   // Option A won the A/B (2026-07-09): soft dividers between sections give
   // the content the structure it needs against the imposing map hero.

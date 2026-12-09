@@ -26,13 +26,15 @@ interface Props {
   onCarpoolPress?: () => void;
   /** Clamp the title (drawer: 2); the page shows it whole. */
   titleLines?: number;
+  /** Sport chip + kind line. The page puts them on its map instead (2026-12-09). */
+  showHeader?: boolean;
 }
 
 // The UA drawer's block — sport chip, kind line, title, one fact per line with
 // icons in the universe colour. Scott 2026-12-09: the drawer read better than
 // the page it opened, so the page now OPENS on this same block. Shared so the
 // two can never drift apart.
-export function ActivitySummary({ activity, carSeats, carCities, mark, onCarpoolPress, titleLines }: Props) {
+export function ActivitySummary({ activity, carSeats, carCities, mark, onCarpoolPress, titleLines, showHeader = true }: Props) {
   const { t, i18n } = useTranslation();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -61,40 +63,44 @@ export function ActivitySummary({ activity, carSeats, carCities, mark, onCarpool
 
   return (
     <View style={styles.block}>
-      <View style={styles.chipRow}>
-        <View style={[styles.sportChip, { borderColor: accent, backgroundColor: accent + '18' }]}>
-          <SportIcon sportKey={activity.sport_key} size={15} color={accent} />
-          <AppText style={[styles.sportChipText, { color: accent }]} numberOfLines={1}>
-            {t(`sports.${activity.sport_key}`, { defaultValue: activity.sport_key })}
-          </AppText>
-        </View>
-        {/* Same three states as the pin badge: solid green when joined,
-            tinted when it's yours, grey while the request waits. */}
-        {mark === 'joined' ? (
-          <View style={[styles.markPill, { backgroundColor: colors.pinJoined }]}>
-            <Check size={12} color={colors.onCta} strokeWidth={3.2} />
-            <AppText style={[styles.markPillText, { color: colors.onCta }]}>{t('map.markJoined', { defaultValue: 'Rejoint' })}</AppText>
+      {showHeader ? (
+        <>
+          <View style={styles.chipRow}>
+            <View style={[styles.sportChip, { borderColor: accent, backgroundColor: accent + '18' }]}>
+              <SportIcon sportKey={activity.sport_key} size={15} color={accent} />
+              <AppText style={[styles.sportChipText, { color: accent }]} numberOfLines={1}>
+                {t(`sports.${activity.sport_key}`, { defaultValue: activity.sport_key })}
+              </AppText>
+            </View>
+            {/* Same three states as the pin badge: solid green when joined,
+                tinted when it's yours, grey while the request waits. */}
+            {mark === 'joined' ? (
+              <View style={[styles.markPill, { backgroundColor: colors.pinJoined }]}>
+                <Check size={12} color={colors.onCta} strokeWidth={3.2} />
+                <AppText style={[styles.markPillText, { color: colors.onCta }]}>{t('map.markJoined', { defaultValue: 'Rejoint' })}</AppText>
+              </View>
+            ) : mark === 'mine' ? (
+              <View style={[styles.markPill, { backgroundColor: colors.cta + '1F' }]}>
+                <Flag size={12} color={colors.cta} strokeWidth={2.6} />
+                <AppText style={[styles.markPillText, { color: colors.cta }]}>{t('map.markMine', { defaultValue: 'Ta sortie' })}</AppText>
+              </View>
+            ) : mark === 'pending' ? (
+              <View style={[styles.markPill, { backgroundColor: colors.surfaceAlt }]}>
+                <Hourglass size={12} color={colors.textSecondary} strokeWidth={2.4} />
+                <AppText style={[styles.markPillText, { color: colors.textSecondary }]}>{t('map.markPending', { defaultValue: 'Demande envoyée' })}</AppText>
+              </View>
+            ) : null}
           </View>
-        ) : mark === 'mine' ? (
-          <View style={[styles.markPill, { backgroundColor: colors.cta + '1F' }]}>
-            <Flag size={12} color={colors.cta} strokeWidth={2.6} />
-            <AppText style={[styles.markPillText, { color: colors.cta }]}>{t('map.markMine', { defaultValue: 'Ta sortie' })}</AppText>
+          <View style={styles.kindRow}>
+            {(activity.visibility === 'private_link' || activity.visibility === 'private_link_approval') && (
+              <Lock size={12} color="#B45309" strokeWidth={2.6} />
+            )}
+            <AppText style={[styles.kindLine, { color: accent }]} numberOfLines={1}>
+              {t('map.peerOuting', { defaultValue: 'Sortie entre passionnés' })}
+            </AppText>
           </View>
-        ) : mark === 'pending' ? (
-          <View style={[styles.markPill, { backgroundColor: colors.surfaceAlt }]}>
-            <Hourglass size={12} color={colors.textSecondary} strokeWidth={2.4} />
-            <AppText style={[styles.markPillText, { color: colors.textSecondary }]}>{t('map.markPending', { defaultValue: 'Demande envoyée' })}</AppText>
-          </View>
-        ) : null}
-      </View>
-      <View style={styles.kindRow}>
-        {(activity.visibility === 'private_link' || activity.visibility === 'private_link_approval') && (
-          <Lock size={12} color="#B45309" strokeWidth={2.6} />
-        )}
-        <AppText style={[styles.kindLine, { color: accent }]} numberOfLines={1}>
-          {t('map.peerOuting', { defaultValue: 'Sortie entre passionnés' })}
-        </AppText>
-      </View>
+        </>
+      ) : null}
 
       <AppText style={styles.title} numberOfLines={titleLines}>{activity.title}</AppText>
 
