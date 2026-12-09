@@ -17,8 +17,10 @@ interface ClusterPinProps {
   segments?: ClusterSegment[];
 }
 
-const MIN_SIZE = 36;
-const MAX_SIZE = 60;
+// Always smaller than a pin (40 px wide): the pins own the map, the cluster
+// only says « there is more here » (Scott 2026-12-09, mockup B; was 36 → 60).
+const MIN_SIZE = 26;
+const MAX_SIZE = 36;
 const GAP = 1.5;         // white gap between two slices (px of arc)
 const MIN_SHARE = 0.08;  // smallest slice drawn, so a 1-in-20 stays visible
 
@@ -26,7 +28,7 @@ function clusterSize(count: number): number {
   if (count < 2) return MIN_SIZE;
   // Whole pixels: a fractional box gets floored by layout while the svg draws
   // at full size, which clipped the outline on the bottom/right edges.
-  return Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, 36 + Math.log10(count) * 12)));
+  return Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, MIN_SIZE + Math.log10(count) * 5)));
 }
 
 function formatClusterCount(n: number): string {
@@ -53,9 +55,12 @@ export const ClusterPin = memo(function ClusterPin({ count, segments = [] }: Clu
   const styles = useMemo(() => createStyles(colors), [colors]);
   const size = clusterSize(count);
   const label = formatClusterCount(count);
-  const fontSize = size <= 44 ? 13 : size <= 52 ? 15 : 17;
+  const fontSize = size < 32 ? 12 : 13;
   const ringOn = useClusterStyleStore((s) => s.ringOn);
-  const RING = useClusterStyleStore((s) => s.ringWidth);
+  // The ring setting (3/5/7) was sized for the old 36-60 bubble: scale it
+  // down with the disc so the count keeps room inside.
+  const ringSetting = useClusterStyleStore((s) => s.ringWidth);
+  const RING = Math.max(2, Math.round((ringSetting * size) / 46));
 
   const c = size / 2;
   const outline = c - 1;              // ink outline centre line, 0.5px clear of the edge

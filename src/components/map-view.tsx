@@ -1029,7 +1029,8 @@ export function AppMapView({
               coordinate={[lng, lat]}
               allowOverlap
             >
-              <Pressable onPressIn={stampMarkerTouch} onPress={() => {
+              {/* hitSlop: the disc is 26-36 px, the touch target stays ≥ 44. */}
+              <Pressable onPressIn={stampMarkerTouch} hitSlop={10} onPress={() => {
                 const leaves = cluster.getLeaves(clusterId, Infinity);
                 // Bounding box of every point under this cluster + track the
                 // southernmost leaf (lowest latitude = lowest on screen).
