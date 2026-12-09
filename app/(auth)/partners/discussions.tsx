@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, FlatList, ScrollView, StyleSheet, Modal, Pressable } from 'react-native';
+import { View, ScrollView, StyleSheet, Modal, Pressable, type LayoutChangeEvent } from 'react-native';
+import Animated, { useSharedValue, useAnimatedScrollHandler, useAnimatedStyle, interpolateColor } from 'react-native-reanimated';
 import { AppText, AppTextInput } from '@/components/app-text';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +28,17 @@ import { askPermission } from '@/lib/permissions';
 // precise sport in the sheet), full-width tiles (channel photo, else the
 // universe colour + glyph). Search and place filter run server-side as before;
 // the universe is a client-side filter on the results.
+//
+// Collapsing head (Scott 2026-12-09): scrolling down slides « Où ? », the
+// shortcuts, the universes and the sort line up under the search bar, which
+// stays pinned at the top; they come back once the list is back at its top.
+// The head is an overlay above the list (the list starts below it), so the
+// list's own layout never moves while scrolling.
+const SEARCH_TOP = spacing.md + spacing.sm + 6; // block margin + block padding
+const SEARCH_H = 50;
+const PIN_TOP = spacing.sm;                      // search bar's top once pinned
+const PIN_H = PIN_TOP + SEARCH_H + spacing.sm + 2;
+
 export default function PartnersDiscussionsScreen() {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -43,6 +55,30 @@ export default function PartnersDiscussionsScreen() {
     UNIVERSES.includes(params.universe as Universe) ? (params.universe as Universe) : null,
   );
   const [showFilters, setShowFilters] = useState(false);
+
+  const [headH, setHeadH] = useState(0);
+  const headHSv = useSharedValue(0);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
+  const onHeadLayout = (e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    setHeadH(h);
+    headHSv.value = h;
+  };
+  // How far the filters travel: all of the head but the pinned search strip.
+  const headStyle = useAnimatedStyle(() => {
+    const travel = Math.max(0, headHSv.value - PIN_H);
+    return { transform: [{ translateY: -Math.min(Math.max(scrollY.value, 0), travel) }] };
+  });
+  const pinStyle = useAnimatedStyle(() => {
+    const travel = Math.max(1, headHSv.value - PIN_H);
+    const lift = SEARCH_TOP - PIN_TOP;
+    return {
+      transform: [{ translateY: -Math.min(Math.max(scrollY.value, 0), lift) }],
+      // The strip behind the pinned bar turns opaque as the filters pass under it.
+      backgroundColor: interpolateColor(scrollY.value, [travel - 24, travel], ['transparent', colors.background]),
+    };
+  });
 
   const { data: mine } = useQuery({ queryKey: ['my-dispo'], queryFn: () => discoveryService.getMyDispo() });
   const { data: sports } = useSports();
@@ -86,85 +122,99 @@ export default function PartnersDiscussionsScreen() {
         </PressableScale>
       </View>
 
-      {/* Searching anywhere is the main action (Scott 2026-10-23: one joins
-          channels for the places one goes to, not only home). */}
-      <View style={styles.searchBlock}>
-        <View style={styles.search}>
-          <Search size={18} color={colors.textPrimary} strokeWidth={2.4} />
-          <AppTextInput
-            style={styles.searchInput}
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('partenaires.searchEverywhere', { defaultValue: 'Cherche partout : un lieu, un sport, un nom…' })}
-            placeholderTextColor={colors.textMuted}
-            returnKeyType="search"
+      <View style={styles.body}>
+        {isLoading ? (
+          <View style={[styles.center, { paddingTop: headH }]}><LogoSpinner size={40} /></View>
+        ) : (
+          <Animated.FlatList
+            data={shown}
+            keyExtractor={(c) => c.conversation_id}
+            renderItem={({ item }) => (
+              <ChannelTile item={item} categoryOf={categoryOf} onPress={() => router.push(`/(auth)/conversation/${item.conversation_id}`)} />
+            )}
+            contentContainerStyle={[styles.list, { paddingTop: headH + spacing.sm }]}
+            ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+            keyboardShouldPersistTaps="handled"
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            ListEmptyComponent={<AppText style={styles.empty}>{t('channels.none', { defaultValue: 'Aucune discussion ici pour l’instant. Crée le premier !' })}</AppText>}
           />
-        </View>
-        <View style={styles.whereRow}>
-          <AppText style={styles.whereLabel}>{t('partenaires.where', { defaultValue: 'Où ?' })}</AppText>
-          <PressableScale style={styles.wherePill} onPress={() => setShowFilters(true)} accessibilityRole="button">
-            {near ? <MapPin size={14} color={colors.cta} strokeWidth={2.6} /> : <Globe size={14} color={colors.cta} strokeWidth={2.4} />}
-            <AppText style={styles.wherePillText} numberOfLines={1}>
-              {near ? near.label : t('partenaires.everywhere', { defaultValue: 'Partout' })}
-              {sportKey ? ` · ${t(`sports.${sportKey}`, { defaultValue: sportKey })}` : ''}
-            </AppText>
-            <ChevronDown size={14} color={colors.textPrimary} strokeWidth={2.6} />
-          </PressableScale>
-          {near ? (
-            <PressableScale onPress={() => setNear(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('partenaires.everywhere', { defaultValue: 'Partout' })}>
-              <X size={16} color={colors.textSecondary} strokeWidth={2.6} />
-            </PressableScale>
-          ) : null}
-        </View>
-        <View style={styles.shortcuts}>
-          <PressableScale style={styles.shortcut} onPress={useMyLocation}>
-            <AppText style={styles.shortcutText}>{t('partenaires.aroundMe', { defaultValue: 'Autour de moi' })}</AppText>
-          </PressableScale>
-          {mine ? (
-            <PressableScale style={styles.shortcut} onPress={() => setNear({ lng: mine.base_lng, lat: mine.base_lat, label: mine.base_label })}>
-              <AppText style={styles.shortcutText}>{t('partenaires.aroundMyDispo', { defaultValue: 'Autour de ma dispo' })}</AppText>
-            </PressableScale>
-          ) : null}
-        </View>
-      </View>
+        )}
 
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills} keyboardShouldPersistTaps="handled">
-          <PressableScale style={[styles.pill, !universe ? styles.pillOn : styles.pillOff]} onPress={() => setUniverse(null)}>
-            <AppText style={[styles.pillText, !universe && styles.pillTextOn]}>{t('partenaires.all', { defaultValue: 'Tous' })}</AppText>
-          </PressableScale>
-          {UNIVERSES.map((u) => {
-            const c = sportCategoryColor(u, colors.cta);
-            const on = universe === u;
-            return (
-              <PressableScale key={u} style={[styles.pill, { backgroundColor: on ? c : c + '1A' }]} onPress={() => setUniverse(on ? null : u)}>
-                <AppText style={[styles.pillText, { color: on ? '#FFFFFF' : c }]}>{t(`partenaires.universe.${u}`)}</AppText>
+        {/* Head overlay — searching anywhere is the main action (Scott
+            2026-10-23: one joins channels for the places one goes to). The
+            search bar itself lives in the pinned layer below; here a
+            placeholder keeps its room in the grey block. */}
+        <Animated.View style={[styles.head, headStyle]} onLayout={onHeadLayout}>
+          <View style={styles.searchBlock}>
+            <View style={styles.searchSlot} />
+            <View style={styles.whereRow}>
+              <AppText style={styles.whereLabel}>{t('partenaires.where', { defaultValue: 'Où ?' })}</AppText>
+              <PressableScale style={styles.wherePill} onPress={() => setShowFilters(true)} accessibilityRole="button">
+                {near ? <MapPin size={14} color={colors.cta} strokeWidth={2.6} /> : <Globe size={14} color={colors.cta} strokeWidth={2.4} />}
+                <AppText style={styles.wherePillText} numberOfLines={1}>
+                  {near ? near.label : t('partenaires.everywhere', { defaultValue: 'Partout' })}
+                  {sportKey ? ` · ${t(`sports.${sportKey}`, { defaultValue: sportKey })}` : ''}
+                </AppText>
+                <ChevronDown size={14} color={colors.textPrimary} strokeWidth={2.6} />
               </PressableScale>
-            );
-          })}
-        </ScrollView>
-      </View>
-      <AppText style={styles.sortLine}>
-        {near
-          ? t('partenaires.sortNear', { defaultValue: 'Autour de {{place}} · les plus proches d’abord', place: near.label })
-          : t('partenaires.sortActive', { defaultValue: 'Partout · les plus suivies d’abord' })}
-      </AppText>
+              {near ? (
+                <PressableScale onPress={() => setNear(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('partenaires.everywhere', { defaultValue: 'Partout' })}>
+                  <X size={16} color={colors.textSecondary} strokeWidth={2.6} />
+                </PressableScale>
+              ) : null}
+            </View>
+            <View style={styles.shortcuts}>
+              <PressableScale style={styles.shortcut} onPress={useMyLocation}>
+                <AppText style={styles.shortcutText}>{t('partenaires.aroundMe', { defaultValue: 'Autour de moi' })}</AppText>
+              </PressableScale>
+              {mine ? (
+                <PressableScale style={styles.shortcut} onPress={() => setNear({ lng: mine.base_lng, lat: mine.base_lat, label: mine.base_label })}>
+                  <AppText style={styles.shortcutText}>{t('partenaires.aroundMyDispo', { defaultValue: 'Autour de ma dispo' })}</AppText>
+                </PressableScale>
+              ) : null}
+            </View>
+          </View>
+          <View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills} keyboardShouldPersistTaps="handled">
+              <PressableScale style={[styles.pill, !universe ? styles.pillOn : styles.pillOff]} onPress={() => setUniverse(null)}>
+                <AppText style={[styles.pillText, !universe && styles.pillTextOn]}>{t('partenaires.all', { defaultValue: 'Tous' })}</AppText>
+              </PressableScale>
+              {UNIVERSES.map((u) => {
+                const c = sportCategoryColor(u, colors.cta);
+                const on = universe === u;
+                return (
+                  <PressableScale key={u} style={[styles.pill, { backgroundColor: on ? c : c + '1A' }]} onPress={() => setUniverse(on ? null : u)}>
+                    <AppText style={[styles.pillText, { color: on ? '#FFFFFF' : c }]}>{t(`partenaires.universe.${u}`)}</AppText>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+          </View>
+          <AppText style={styles.sortLine}>
+            {near
+              ? t('partenaires.sortNear', { defaultValue: 'Autour de {{place}} · les plus proches d’abord', place: near.label })
+              : t('partenaires.sortActive', { defaultValue: 'Partout · les plus suivies d’abord' })}
+          </AppText>
+        </Animated.View>
 
-      {isLoading ? (
-        <View style={styles.center}><LogoSpinner size={40} /></View>
-      ) : (
-        <FlatList
-          data={shown}
-          keyExtractor={(c) => c.conversation_id}
-          renderItem={({ item }) => (
-            <ChannelTile item={item} categoryOf={categoryOf} onPress={() => router.push(`/(auth)/conversation/${item.conversation_id}`)} />
-          )}
-          contentContainerStyle={styles.list}
-          ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<AppText style={styles.empty}>{t('channels.none', { defaultValue: 'Aucune discussion ici pour l’instant. Crée le premier !' })}</AppText>}
-        />
-      )}
+        {/* Pinned search bar, above the sliding filters. */}
+        <Animated.View style={[styles.pin, pinStyle]} pointerEvents="box-none">
+          <View style={styles.pinInner}>
+            <View style={styles.search}>
+              <Search size={18} color={colors.textPrimary} strokeWidth={2.4} />
+              <AppTextInput
+                style={styles.searchInput}
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t('partenaires.searchEverywhere', { defaultValue: 'Cherche partout : un lieu, un sport, un nom…' })}
+                placeholderTextColor={colors.textMuted}
+                returnKeyType="search"
+              />
+            </View>
+          </View>
+        </Animated.View>
+      </View>
 
       {/* Place + sport sheet — as before. */}
       <Modal visible={showFilters} transparent animationType="slide" onRequestClose={() => setShowFilters(false)}>
@@ -231,6 +281,11 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
   pillTextOn: { color: colors.background },
   sortLine: { color: colors.textSecondary, fontSize: fontSizes.sm - 1, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, overflow: 'hidden' },
+  head: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.background },
+  searchSlot: { height: SEARCH_H },
+  pin: { position: 'absolute', top: 0, left: 0, right: 0, height: SEARCH_TOP + SEARCH_H + spacing.sm + 2 },
+  pinInner: { position: 'absolute', top: SEARCH_TOP, left: spacing.md + spacing.sm + 6, right: spacing.md + spacing.sm + 6 },
   list: { padding: spacing.md, paddingBottom: spacing.xl * 2 },
   empty: { color: colors.textSecondary, fontSize: fontSizes.md, textAlign: 'center', paddingVertical: spacing.xl, lineHeight: 22 },
   backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
