@@ -136,6 +136,7 @@
     "removeBody": "This cannot be undone."
   },
   "tabs": {
+    "discussions": "Discussions",
     "menu": "Menu",
     "carte": "Map",
     "partenaires": "Partners",
@@ -487,6 +488,14 @@
     "creatorTag": "Host"
   },
   "partenaires": {
+    "heroTitle": "Find someone to go with",
+    "heroBody": "Say which sport, where and when. We show you the people looking for the same thing, in the same place, on the same dates.",
+    "heroDates": "Your dates",
+    "heroZone": "Your area",
+    "heroSports": "Your sports",
+    "heroCta": "Post my availability",
+    "matches": "Looking for the same as you",
+    "disposPaused": "Your availability is paused. Put it back online to see who is looking for the same thing.",
     "discovery": "Discovery",
     "channels": "Discussions",
     "title": "Partners",
@@ -499,8 +508,6 @@
     "seeAll": "See all",
     "disposLocked": "Post your availability to see who's looking for the same thing.",
     "disposEmpty": "Nobody yet. Widen your area or dates to meet more people.",
-    "discussions": "Discussions",
-    "discussionsEmpty": "No discussion yet. Start the first one!",
     "openDiscussion": "Start a discussion",
     "universeDispos_one": "{{count}} availability",
     "universeDispos_other": "{{count}} availabilities",
@@ -536,7 +543,6 @@
     "pausedToast": "Your availability is paused",
     "byUniverse": "Who's available, by sport",
     "badgeNear": "Near you",
-    "badgeElsewhere": "Elsewhere",
     "searchEverywhere": "Search anywhere: a place, a sport, a name…",
     "where": "Where?",
     "aroundMe": "Around me",
@@ -544,8 +550,7 @@
     "sortNear": "Around {{place}} · closest first",
     "sortActive": "Everywhere · most followed first",
     "lineLive": "Your availability · online",
-    "linePaused": "Your availability · paused",
-    "lineEmptySub": "A sport, an area, some dates — and see who's after the same thing."
+    "linePaused": "Your availability · paused"
   },
   "menu": {
     "becomeProSub": "Your page, your outings, your bookings",
@@ -2639,5 +2644,13 @@
     "step3Strong": "Your pro space opens",
     "step3": " in the Menu: add your outings and dates.",
     "cta": "Create my pro page"
+  },
+  "discussions": {
+    "lead": "Talk sport with people nearby: today's conditions, plans, ideas. Join a discussion or start your own.",
+    "search": "Search a discussion",
+    "mine": "My discussions",
+    "unread": "New messages",
+    "nearEmpty": "No discussion near you yet. Start the first one!",
+    "active": "Most active"
   }
 }

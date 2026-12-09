@@ -383,6 +383,7 @@
     "removeBody": "Dit kan niet ongedaan worden gemaakt."
   },
   "tabs": {
+    "discussions": "Gesprekken",
     "menu": "Menu",
     "carte": "Kaart",
     "partenaires": "Partners",
@@ -734,6 +735,14 @@
     "creatorTag": "Gastheer"
   },
   "partenaires": {
+    "heroTitle": "Vind iemand om mee op pad te gaan",
+    "heroBody": "Zeg welke sport, waar en wanneer. We laten je zien wie hetzelfde zoekt, op dezelfde plek, op dezelfde data.",
+    "heroDates": "Je data",
+    "heroZone": "Je regio",
+    "heroSports": "Je sporten",
+    "heroCta": "Mijn beschikbaarheid plaatsen",
+    "matches": "Zoeken hetzelfde als jij",
+    "disposPaused": "Je beschikbaarheid is gepauzeerd. Zet haar weer online om te zien wie hetzelfde zoekt.",
     "discovery": "Ontdekken",
     "channels": "Gesprekken",
     "title": "Partners",
@@ -746,8 +755,6 @@
     "seeAll": "Alles bekijken",
     "disposLocked": "Geef je beschikbaarheid op om te zien wie hetzelfde zoekt als jij.",
     "disposEmpty": "Nog niemand. Vergroot je zone of je data om meer mensen tegen te komen.",
-    "discussions": "Gesprekken",
-    "discussionsEmpty": "Nog geen gesprekken. Start de eerste!",
     "openDiscussion": "Gesprek starten",
     "universeDispos_one": "{{count}} beschikbaarheid",
     "universeDispos_other": "{{count}} beschikbaarheden",
@@ -783,7 +790,6 @@
     "pausedToast": "Je beschikbaarheid staat op pauze",
     "byUniverse": "Wie is beschikbaar, per sport",
     "badgeNear": "Bij jou in de buurt",
-    "badgeElsewhere": "Elders",
     "searchEverywhere": "Zoek overal: een plek, een sport, een naam…",
     "where": "Waar?",
     "aroundMe": "Bij mij in de buurt",
@@ -791,8 +797,7 @@
     "sortNear": "Rond {{place}} · dichtstbijzijnde eerst",
     "sortActive": "Overal · meest gevolgde eerst",
     "lineLive": "Je beschikbaarheid · online",
-    "linePaused": "Je beschikbaarheid · gepauzeerd",
-    "lineEmptySub": "Een sport, een zone, data — en zie wie hetzelfde zoekt."
+    "linePaused": "Je beschikbaarheid · gepauzeerd"
   },
   "menu": {
     "becomeProSub": "Je pagina, je activiteiten, je boekingen",
@@ -2886,5 +2891,13 @@
     "step3Strong": "Je pro-ruimte gaat open",
     "step3": " in het Menu: voeg je tochten en data toe.",
     "cta": "Mijn pro-pagina maken"
+  },
+  "discussions": {
+    "lead": "Praat over sport met mensen in de buurt: omstandigheden, plannen, ideeën. Doe mee aan een gesprek of begin je eigen.",
+    "search": "Een gesprek zoeken",
+    "mine": "Mijn gesprekken",
+    "unread": "Nieuwe berichten",
+    "nearEmpty": "Nog geen gesprek bij jou in de buurt. Begin het eerste!",
+    "active": "Meest actief"
   }
 }

@@ -136,6 +136,7 @@
     "removeBody": "Questa azione è definitiva."
   },
   "tabs": {
+    "discussions": "Discussioni",
     "menu": "Menu",
     "carte": "Mappa",
     "partenaires": "Partner",
@@ -487,6 +488,14 @@
     "creatorTag": "Animatore"
   },
   "partenaires": {
+    "heroTitle": "Trova con chi partire",
+    "heroBody": "Di' quale sport, dove e quando. Ti mostriamo chi cerca la stessa cosa, nello stesso posto, nelle stesse date.",
+    "heroDates": "Le tue date",
+    "heroZone": "La tua zona",
+    "heroSports": "I tuoi sport",
+    "heroCta": "Pubblica la mia disponibilità",
+    "matches": "Cercano come te",
+    "disposPaused": "La tua disponibilità è in pausa. Rimettila online per vedere chi cerca la stessa cosa.",
     "discovery": "Scopri",
     "channels": "Discussioni",
     "title": "Partner",
@@ -499,8 +508,6 @@
     "seeAll": "Vedi tutto",
     "disposLocked": "Pubblica la tua disponibilità per vedere chi cerca la stessa cosa.",
     "disposEmpty": "Ancora nessuno. Allarga zona o date per incontrare più persone.",
-    "discussions": "Discussioni",
-    "discussionsEmpty": "Ancora nessuna discussione. Apri la prima!",
     "openDiscussion": "Apri una discussione",
     "universeDispos_one": "{{count}} disponibilità",
     "universeDispos_other": "{{count}} disponibilità",
@@ -536,7 +543,6 @@
     "pausedToast": "La tua disponibilità è in pausa",
     "byUniverse": "Chi è disponibile, per sport",
     "badgeNear": "Vicino a te",
-    "badgeElsewhere": "Altrove",
     "searchEverywhere": "Cerca ovunque: un luogo, uno sport, un nome…",
     "where": "Dove?",
     "aroundMe": "Intorno a me",
@@ -544,8 +550,7 @@
     "sortNear": "Intorno a {{place}} · le più vicine prima",
     "sortActive": "Ovunque · le più seguite prima",
     "lineLive": "La tua disponibilità · online",
-    "linePaused": "La tua disponibilità · in pausa",
-    "lineEmptySub": "Uno sport, una zona, delle date — e vedi chi cerca la stessa cosa."
+    "linePaused": "La tua disponibilità · in pausa"
   },
   "menu": {
     "becomeProSub": "La tua pagina, le tue uscite, le tue prenotazioni",
@@ -2639,5 +2644,13 @@
     "step3Strong": "Il tuo spazio pro si apre",
     "step3": " nel Menu: aggiungi le tue uscite e le tue date.",
     "cta": "Crea la mia pagina pro"
+  },
+  "discussions": {
+    "lead": "Parla di sport con chi è in zona: condizioni del giorno, piani, idee. Unisciti a una discussione o aprine una.",
+    "search": "Cerca una discussione",
+    "mine": "Le mie discussioni",
+    "unread": "Nuovi messaggi",
+    "nearEmpty": "Ancora nessuna discussione vicino a te. Apri la prima!",
+    "active": "Le più attive"
   }
 }

@@ -383,6 +383,7 @@
     "removeBody": "Esta ação é definitiva."
   },
   "tabs": {
+    "discussions": "Conversas",
     "menu": "Menu",
     "carte": "Mapa",
     "partenaires": "Parceiros",
@@ -734,6 +735,14 @@
     "creatorTag": "Moderador"
   },
   "partenaires": {
+    "heroTitle": "Encontra com quem ir",
+    "heroBody": "Diz que desporto, onde e quando. Mostramos-te quem procura o mesmo, no mesmo sítio, nas mesmas datas.",
+    "heroDates": "As tuas datas",
+    "heroZone": "A tua zona",
+    "heroSports": "Os teus desportos",
+    "heroCta": "Publicar a minha disponibilidade",
+    "matches": "Procuram o mesmo que tu",
+    "disposPaused": "A tua disponibilidade está em pausa. Volta a pô-la online para ver quem procura o mesmo.",
     "discovery": "Descobrir",
     "channels": "Conversas",
     "title": "Parceiros",
@@ -746,8 +755,6 @@
     "seeAll": "Ver tudo",
     "disposLocked": "Indica a tua disponibilidade para ver quem procura o mesmo que tu.",
     "disposEmpty": "Ainda ninguém. Alarga a tua zona ou as tuas datas para encontrar mais gente.",
-    "discussions": "Conversas",
-    "discussionsEmpty": "Ainda não há conversas. Abre a primeira!",
     "openDiscussion": "Abrir uma conversa",
     "universeDispos_one": "{{count}} disponibilidade",
     "universeDispos_other": "{{count}} disponibilidades",
@@ -783,7 +790,6 @@
     "pausedToast": "A tua disponibilidade está em pausa",
     "byUniverse": "Quem está disponível, por desporto",
     "badgeNear": "Perto de ti",
-    "badgeElsewhere": "Noutro sítio",
     "searchEverywhere": "Procura em todo o lado: um local, um desporto, um nome…",
     "where": "Onde?",
     "aroundMe": "Perto de mim",
@@ -791,8 +797,7 @@
     "sortNear": "Perto de {{place}} · as mais próximas primeiro",
     "sortActive": "Em todo o lado · as mais seguidas primeiro",
     "lineLive": "A tua disponibilidade · ativa",
-    "linePaused": "A tua disponibilidade · em pausa",
-    "lineEmptySub": "Um desporto, uma zona, umas datas — e vê quem procura o mesmo."
+    "linePaused": "A tua disponibilidade · em pausa"
   },
   "menu": {
     "becomeProSub": "A tua página, as tuas atividades, as tuas reservas",
@@ -2886,5 +2891,13 @@
     "step3Strong": "O teu espaço pro abre-se",
     "step3": " no Menu: adicionas as tuas saídas e datas.",
     "cta": "Criar a minha página pro"
+  },
+  "discussions": {
+    "lead": "Fala de desporto com quem está por perto: condições do dia, planos, vontades. Junta-te a uma conversa ou abre a tua.",
+    "search": "Procurar uma conversa",
+    "mine": "As minhas conversas",
+    "unread": "Novas mensagens",
+    "nearEmpty": "Ainda não há conversas perto de ti. Abre a primeira!",
+    "active": "As mais ativas"
   }
 }

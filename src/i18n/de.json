@@ -136,6 +136,7 @@
     "removeBody": "Das lässt sich nicht rückgängig machen."
   },
   "tabs": {
+    "discussions": "Diskussionen",
     "menu": "Menü",
     "carte": "Karte",
     "partenaires": "Partner",
@@ -487,6 +488,14 @@
     "creatorTag": "Moderator"
   },
   "partenaires": {
+    "heroTitle": "Finde jemanden für deine Tour",
+    "heroBody": "Sag, welcher Sport, wo und wann. Wir zeigen dir, wer dasselbe sucht, am selben Ort, zu denselben Terminen.",
+    "heroDates": "Deine Termine",
+    "heroZone": "Deine Gegend",
+    "heroSports": "Deine Sportarten",
+    "heroCta": "Verfügbarkeit eintragen",
+    "matches": "Suchen dasselbe wie du",
+    "disposPaused": "Deine Verfügbarkeit ist pausiert. Stell sie wieder online, um zu sehen, wer dasselbe sucht.",
     "discovery": "Entdecken",
     "channels": "Diskussionen",
     "title": "Partner",
@@ -499,8 +508,6 @@
     "seeAll": "Alle ansehen",
     "disposLocked": "Stell deine Verfügbarkeit ein, um zu sehen, wer dasselbe sucht.",
     "disposEmpty": "Noch niemand. Erweitere Gebiet oder Zeitraum, um mehr Leute zu treffen.",
-    "discussions": "Diskussionen",
-    "discussionsEmpty": "Noch keine Diskussion. Starte die erste!",
     "openDiscussion": "Diskussion starten",
     "universeDispos_one": "{{count}} Verfügbarkeit",
     "universeDispos_other": "{{count}} Verfügbarkeiten",
@@ -536,7 +543,6 @@
     "pausedToast": "Deine Verfügbarkeit ist pausiert",
     "byUniverse": "Wer ist verfügbar, nach Sport",
     "badgeNear": "In deiner Nähe",
-    "badgeElsewhere": "Anderswo",
     "searchEverywhere": "Überall suchen: ein Ort, ein Sport, ein Name…",
     "where": "Wo?",
     "aroundMe": "Um mich herum",
@@ -544,8 +550,7 @@
     "sortNear": "Rund um {{place}} · die nächsten zuerst",
     "sortActive": "Überall · die meistgefolgten zuerst",
     "lineLive": "Deine Verfügbarkeit · online",
-    "linePaused": "Deine Verfügbarkeit · pausiert",
-    "lineEmptySub": "Ein Sport, ein Gebiet, ein Zeitraum — und sieh, wer dasselbe sucht."
+    "linePaused": "Deine Verfügbarkeit · pausiert"
   },
   "menu": {
     "becomeProSub": "Deine Seite, deine Touren, deine Buchungen",
@@ -2639,5 +2644,13 @@
     "step3Strong": "Dein Pro-Bereich öffnet sich",
     "step3": " im Menü: Füge deine Touren und Termine hinzu.",
     "cta": "Meine Pro-Seite erstellen"
+  },
+  "discussions": {
+    "lead": "Sprich mit Leuten aus der Gegend über Sport: Bedingungen, Pläne, Ideen. Tritt einer Diskussion bei oder starte deine eigene.",
+    "search": "Diskussion suchen",
+    "mine": "Meine Diskussionen",
+    "unread": "Neue Nachrichten",
+    "nearEmpty": "Noch keine Diskussion in deiner Nähe. Starte die erste!",
+    "active": "Am aktivsten"
   }
 }

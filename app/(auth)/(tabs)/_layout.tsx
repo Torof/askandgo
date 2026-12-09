@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
+import { BottomTabBar, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { CommonActions } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Map, MessageCircle, Menu, UserSearch, ArrowLeft, Users, Plus, type LucideIcon } from 'lucide-react-native';
+import { Map, MessageCircle, MessagesSquare, Menu, UserSearch, ArrowLeft, Users, Plus, type LucideIcon } from 'lucide-react-native';
 import { MenuSheet } from '@/components/menu-sheet';
 import { AppText, useFontStyle } from '@/components/app-text';
 import { useColors } from '@/hooks/use-theme';
 import type { AppColors } from '@/constants/colors';
-import { spacing, fontSizes } from '@/constants/theme';
+import { spacing, fontSizes, shadows } from '@/constants/theme';
+import { PressableScale } from '@/components/pressable-scale';
 import { notificationService } from '@/services/notification-service';
 import { conversationService } from '@/services/conversation-service';
 import { invitationService } from '@/services/invitation-service';
@@ -77,6 +80,48 @@ function MessageTabIcon({ focused }: { focused: boolean }) {
         {hasUnread && <View style={styles.dot} />}
       </View>
     </TabPill>
+  );
+}
+
+// The map is the heart of the app: its tab is a round button in the middle of
+// the bar, larger, half of it standing on the screen above (Scott 2026-12-09,
+// board « Barre de navigation », version without label). The bar is the stock
+// one; this wrapper reaches OVERHANG px up over the screen, lets touches through
+// everywhere but the button (box-none), and keeps the bar's own height for
+// useBottomTabBarHeight (the stock bar still measures itself).
+const CENTRE = 64;
+const CENTRE_LIFT = 8; // circle centre this far below the bar's top edge
+const OVERHANG = CENTRE / 2 - CENTRE_LIFT;
+
+function CentreTabBar(props: BottomTabBarProps) {
+  const colors = useColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t } = useTranslation();
+  const { state, navigation } = props;
+  const route = state.routes.find((r) => r.name === 'carte');
+  const focused = state.routes[state.index]?.name === 'carte';
+  const onPress = () => {
+    if (!route) return;
+    const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (!focused && !event.defaultPrevented) {
+      navigation.dispatch({ ...CommonActions.navigate(route), target: state.key });
+    }
+  };
+  return (
+    <View style={{ marginTop: -OVERHANG, paddingTop: OVERHANG }} pointerEvents="box-none">
+      <BottomTabBar {...props} />
+      <View style={styles.centreSlot} pointerEvents="box-none">
+        <PressableScale
+          style={[styles.centre, focused ? styles.centreOn : styles.centreOff]}
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={t('tabs.carte')}
+          accessibilityState={{ selected: focused }}
+        >
+          <Map size={29} color={focused ? colors.onCta : colors.textPrimary} strokeWidth={2.3} />
+        </PressableScale>
+      </View>
+    </View>
   );
 }
 
@@ -155,6 +200,11 @@ export default function TabsLayout() {
   return (
     <>
     <Tabs
+      // The map stays home: first screen opened, and Android back from another
+      // tab returns to it (it is no longer the first tab in the bar).
+      initialRouteName="carte"
+      backBehavior="initialRoute"
+      tabBar={(props) => <CentreTabBar {...props} />}
       screenListeners={{
         // An open MenuSheet must not survive a tab switch — pressing any
         // OTHER tab closes it (the menu tab's own press re-opens it).
@@ -181,14 +231,7 @@ export default function TabsLayout() {
         headerTintColor: colors.textPrimary,
       }}
     >
-      <Tabs.Screen
-        name="carte"
-        options={{
-          title: t('tabs.carte'),
-          headerShown: false,
-          tabBarIcon: ({ focused }) => <TabIcon icon={Map} focused={focused} />,
-        }}
-      />
+      {/* Bar order (Scott 2026-12-09): Partenaires · Discussions · (Carte) · Messagerie · Menu. */}
       <Tabs.Screen
         name="partenaires"
         options={{
@@ -196,6 +239,23 @@ export default function TabsLayout() {
           // The page draws its own large title (refonte 2026-10-23) — no header, no back arrow on a root tab.
           headerShown: false,
           tabBarIcon: ({ focused }) => <TabIcon icon={UserSearch} focused={focused} />,
+        }}
+      />
+      <Tabs.Screen
+        name="discussions"
+        options={{
+          title: t('tabs.discussions', { defaultValue: 'Discussions' }),
+          headerShown: false,
+          tabBarIcon: ({ focused }) => <TabIcon icon={MessagesSquare} focused={focused} />,
+        }}
+      />
+      {/* The map's slot stays empty in the bar: CentreTabBar draws its button on top. */}
+      <Tabs.Screen
+        name="carte"
+        options={{
+          title: t('tabs.carte'),
+          headerShown: false,
+          tabBarButton: ({ style }) => <View style={style} pointerEvents="none" />,
         }}
       />
       {/* Mes activités absorbed into the menu (navbar refonte lot 3) — off the
@@ -285,6 +345,13 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   headerActionText: { color: colors.cta, fontSize: fontSizes.sm, fontWeight: '700' },
+  centreSlot: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
+  centre: {
+    width: CENTRE, height: CENTRE, borderRadius: CENTRE / 2, borderWidth: 4, borderColor: colors.background,
+    alignItems: 'center', justifyContent: 'center', ...shadows.cardFirm,
+  },
+  centreOn: { backgroundColor: colors.brand },
+  centreOff: { backgroundColor: colors.background },
   bellContainer: {
     width: 28,
     height: 28,
