@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { View, Pressable, StyleSheet, FlatList, Dimensions, useWindowDimensions } from 'react-native';
+import { View, Pressable, StyleSheet, FlatList, ScrollView, Dimensions, useWindowDimensions } from 'react-native';
 import { AppText } from '@/components/app-text';
 import Svg, { Path } from 'react-native-svg';
 import BottomSheet from '@gorhom/bottom-sheet';
@@ -11,9 +11,11 @@ import { type AppColors } from '@/constants/colors';
 import { useColors } from '@/hooks/use-theme';
 import { type NearbyActivity } from '@/services/activity-service';
 import { type ProOffering } from '@/services/pro-offering-service';
+import { type NearbyPro } from '@/services/pro-service';
 import { distanceMeters } from '@/utils/geo';
 import { ActivityCard } from './activity-card';
 import { ProOfferingCard } from './pro-offering-card';
+import { ProListRow } from './pro-list-row';
 import { DrawerFilterBar } from './drawer-filter-bar';
 
 interface Props {
@@ -22,6 +24,10 @@ interface Props {
   userLocation: [number, number];
   onItemPress?: (activity: NearbyActivity) => void;
   onProOfferingPress?: (offering: ProOffering) => void;
+  // The « Pros » tab (Scott 2026-12-10): the storefronts of the displayed
+  // zone — or only those of a tapped « N PROS » pin (the parent passes them).
+  pros?: NearbyPro[];
+  onProPress?: (pro: NearbyPro) => void;
   // Id (activity id or offering id) of the currently "peeked" item.
   // Renders a CTA-color border on the matching card so the user can
   // see the link between this card and the highlighted pin on the map.
@@ -43,10 +49,14 @@ interface Props {
 type ListItem =
   | { kind: 'activity'; data: NearbyActivity; distance: number }
   | { kind: 'offering'; data: ProOffering; distance: number };
+type Row = ListItem | { kind: 'pro'; data: NearbyPro; distance: number };
+type ListTab = 'outings' | 'pros';
 
 export interface ActivitiesBottomSheetHandle {
   expand: () => void;
   collapse: () => void;
+  // Open on the « Pros » tab (tap on a « N PROS » pin).
+  showPros: () => void;
 }
 
 
@@ -126,12 +136,15 @@ function TabHandle({ count, label, onExpand, filterLabel, onClearFilter }: {
 
 export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Props>(
   function ActivitiesBottomSheet(
-    { activities, proOfferings = [], userLocation, onItemPress, onProOfferingPress, highlightedItemId, filterLabel, onClearFilter, onCollapse, onOpenChange, hidden = false },
+    { activities, proOfferings = [], pros = [], userLocation, onItemPress, onProOfferingPress, onProPress, highlightedItemId, filterLabel, onClearFilter, onCollapse, onOpenChange, hidden = false },
     ref,
   ) {
   const { t } = useTranslation();
   const sheetRef = useRef<BottomSheet>(null);
-  const listRef = useRef<FlatList<ListItem>>(null);
+  const listRef = useRef<FlatList<Row>>(null);
+  const [tab, setTab] = useState<ListTab>('outings');
+  // Profession chip of the « Pros » tab (null = all).
+  const [profChip, setProfChip] = useState<string | null>(null);
   // Track snap index so the handle tap can toggle between 50% (mid)
   // and 89% (full list — clear of the status bar). gorhom drives this
   // via onChange below.
@@ -144,9 +157,15 @@ export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Pro
   // Fully close (index -1, handle and all) while a pin preview sheet is up,
   // then restore the 2% handle when it's gone. Driven imperatively because
   // gorhom v5 doesn't react to the `index` prop changing.
+  // A « Pros » open asked while hidden (a pin preview was up when the gold pin
+  // was tapped) lands at mid height once the preview is gone, not at 2%.
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const openOnShow = useRef(false);
   useEffect(() => {
     if (hidden) sheetRef.current?.close();
-    else sheetRef.current?.snapToIndex(0);
+    else sheetRef.current?.snapToIndex(openOnShow.current ? 1 : 0);
+    openOnShow.current = false;
   }, [hidden]);
 
   // gorhom v5 with enableDynamicSizing=false sizes the sheet's internal
@@ -179,7 +198,36 @@ export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Pro
   useImperativeHandle(ref, () => ({
     expand: () => sheetRef.current?.snapToIndex(1),
     collapse: () => sheetRef.current?.snapToIndex(0),
+    showPros: () => {
+      setTab('pros');
+      setProfChip(null);
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      if (hiddenRef.current) openOnShow.current = true;
+      else sheetRef.current?.snapToIndex(1);
+    },
   }), []);
+
+  // « Pros » tab: nearest first; one chip per profession held in the list,
+  // most common first (a pro counts under each of its professions).
+  const proRows = useMemo(() => pros
+    .map((p) => ({
+      kind: 'pro' as const,
+      data: p,
+      distance: distanceMeters(userLocation[1], userLocation[0], p.primary_lat, p.primary_lng) / 1000,
+    }))
+    .sort((a, b) => a.distance - b.distance), [pros, userLocation]);
+  const profCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of pros) {
+      const codes = p.professions.length > 0 ? p.professions : (p.profession ? [p.profession] : []);
+      for (const c of new Set(codes)) counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [pros]);
+  const activeChip = profChip && profCounts.some(([c]) => c === profChip) ? profChip : null;
+  const shownProRows = useMemo(() => (activeChip
+    ? proRows.filter((r) => r.data.professions.includes(activeChip) || r.data.profession === activeChip)
+    : proRows), [proRows, activeChip]);
 
   // Activities keep the parent's chosen sort (useFilteredActivities).
   // Offerings are sorted by distance ascending — they're atemporal so
@@ -216,7 +264,7 @@ export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Pro
   // visible list so the user sees the highlighted card and the
   // highlighted pin in mirror positions (top of map, top of drawer).
   useEffect(() => {
-    if (!highlightedItemId) return;
+    if (!highlightedItemId || tab !== 'outings') return;
     const idx = items.findIndex((it) => it.data.id === highlightedItemId);
     if (idx < 0) return;
     // Defer to next frame — the bottom-sheet's snap animation can
@@ -230,7 +278,7 @@ export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Pro
         // Silent fallback; the highlight tint on the card still works.
       }
     });
-  }, [highlightedItemId, items]);
+  }, [highlightedItemId, items, tab]);
 
   // When a card is selected while the sheet is fully open (92%), drop it to
   // the mid snap (50%) so the map's zoom-to-pin lands in the freed upper half
@@ -250,13 +298,59 @@ export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Pro
   // and flashing the svg contour (the "blinking tab").
   const renderHandle = useCallback(() => (
     <TabHandle
-      count={items.length}
+      count={tab === 'pros' ? shownProRows.length : items.length}
       label={t('map.seeList')}
       onExpand={handleToggleSnap}
       filterLabel={filterLabel}
       onClearFilter={onClearFilter}
     />
-  ), [items.length, t, handleToggleSnap, filterLabel, onClearFilter]);
+  ), [items.length, shownProRows.length, tab, t, handleToggleSnap, filterLabel, onClearFilter]);
+
+  const switchTab = useCallback((next: ListTab) => {
+    setTab(next);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, []);
+
+  // Sorties | Pros, then the tab's own filters (sticky as one header).
+  const listHeader = (
+    <View style={styles.header}>
+      <View style={styles.seg}>
+        {(['outings', 'pros'] as const).map((k) => (
+          <Pressable
+            key={k}
+            style={[styles.segItem, tab === k && styles.segItemOn]}
+            onPress={() => switchTab(k)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === k }}
+          >
+            <AppText style={[styles.segText, tab === k && styles.segTextOn]}>
+              {k === 'outings'
+                ? `${t('map.listTabOutings', { defaultValue: 'Sorties' })} · ${items.length}`
+                : `${t('map.listTabPros', { defaultValue: 'Pros' })} · ${proRows.length}`}
+            </AppText>
+          </Pressable>
+        ))}
+      </View>
+      {tab === 'outings' ? (
+        <DrawerFilterBar />
+      ) : profCounts.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <Pressable style={[styles.chip, activeChip === null && styles.chipOn]} onPress={() => setProfChip(null)}>
+            <AppText style={[styles.chipText, activeChip === null && styles.chipTextOn]}>
+              {`${t('map.listAllPros', { defaultValue: 'Tous' })} · ${proRows.length}`}
+            </AppText>
+          </Pressable>
+          {profCounts.map(([code, n]) => (
+            <Pressable key={code} style={[styles.chip, activeChip === code && styles.chipOn]} onPress={() => setProfChip(code)}>
+              <AppText style={[styles.chipText, activeChip === code && styles.chipTextOn]}>
+                {`${t(`pro.profession.${code}`, { defaultValue: code })} · ${n}`}
+              </AppText>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
 
   return (
     <BottomSheet
@@ -290,17 +384,26 @@ export const ActivitiesBottomSheet = forwardRef<ActivitiesBottomSheetHandle, Pro
       <View style={[styles.sheetContent, { height: innerHeight }]}>
       <FlatList
         ref={listRef}
-        data={items}
-        keyExtractor={(item) => `${item.kind}-${item.data.id}`}
+        data={tab === 'pros' ? shownProRows : items}
+        keyExtractor={(item) => (item.kind === 'pro' ? `pro-${item.data.user_id}` : `${item.kind}-${item.data.id}`)}
         style={styles.flatList}
         contentContainerStyle={styles.list}
-        ListHeaderComponent={DrawerFilterBar}
+        ListHeaderComponent={listHeader}
         stickyHeaderIndices={[0]}
         showsVerticalScrollIndicator
         renderItem={({ item }) => {
           // Tap behavior is now owned by the parent — no inline router.push.
           // Parent decides "peek (highlight pin) vs navigate (open page)"
           // based on whether the same id was already highlighted.
+          if (item.kind === 'pro') {
+            return (
+              <ProListRow
+                pro={item.data}
+                distanceKm={item.distance}
+                onPress={() => onProPress?.(item.data)}
+              />
+            );
+          }
           const isHighlighted = highlightedItemId === item.data.id;
           if (item.kind === 'activity') {
             return (
@@ -395,6 +498,45 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     marginLeft: 4,
     padding: 2,
   },
+  header: {
+    backgroundColor: colors.surface,
+  },
+  seg: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.full,
+    padding: 3,
+    marginBottom: spacing.xs,
+  },
+  segItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  segItemOn: {
+    backgroundColor: colors.surface,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  segText: { color: colors.textSecondary, fontSize: fontSizes.sm, fontWeight: '700' },
+  segTextOn: { color: colors.textPrimary },
+  chips: {
+    gap: 6,
+    paddingVertical: spacing.sm,
+  },
+  chip: {
+    borderRadius: radius.full,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    backgroundColor: colors.surfaceAlt,
+  },
+  chipOn: { backgroundColor: colors.textPrimary },
+  chipText: { color: colors.textPrimary, fontSize: fontSizes.xs, fontWeight: '700' },
+  chipTextOn: { color: colors.surface },
   list: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,

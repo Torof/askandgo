@@ -25,6 +25,7 @@ import { useInitialLocation } from '@/hooks/use-initial-location';
 import { useMyActivityMarks } from '@/hooks/use-my-activity-marks';
 import { useNearbyActivities, type MapBounds as QueryBounds } from '@/hooks/use-nearby-activities';
 import { useNearbyPros } from '@/hooks/use-nearby-pros';
+import { type NearbyPro } from '@/services/pro-service';
 import { useNearbyProOfferings } from '@/hooks/use-nearby-pro-offerings';
 import { useFilteredActivities } from '@/hooks/use-filtered-activities';
 import { useFilteredOfferings } from '@/hooks/use-filtered-offerings';
@@ -144,6 +145,9 @@ export default function CarteScreen() {
   const setOfferVisible = useIntroStore((s) => s.setOfferVisible);
 
   const [clusterFilter, setClusterFilter] = useState<NearbyActivity[] | null>(null);
+  // The pros of a tapped « N PROS » pin (Scott 2026-12-10): the list opens on
+  // its « Pros » tab, showing only them, until the map moves on.
+  const [proClusterFilter, setProClusterFilter] = useState<NearbyPro[] | null>(null);
   const clusterFilterAnchor = useRef<MapBounds | null>(null);
   const sheetRef = useRef<ActivitiesBottomSheetHandle>(null);
   const [searchBounds, setSearchBounds] = useState<QueryBounds | null>(null);
@@ -232,7 +236,7 @@ export default function CarteScreen() {
     // Clear the cluster-filter drawer once the user starts navigating again
     // (zoom or pan beyond a small threshold). Tapping the cluster doesn't move
     // the camera, so the filter survives until the user actually moves on.
-    if (clusterFilter !== null && clusterFilterAnchor.current) {
+    if ((clusterFilter !== null || proClusterFilter !== null) && clusterFilterAnchor.current) {
       const a = clusterFilterAnchor.current;
       const oldSpan = Math.abs(a.neLng - a.swLng);
       const newSpan = Math.abs(bounds.neLng - bounds.swLng);
@@ -242,6 +246,7 @@ export default function CarteScreen() {
         Math.abs(bounds.centerLat - a.centerLat) > oldSpan * 0.1;
       if (zoomChanged || panMoved) {
         setClusterFilter(null);
+        setProClusterFilter(null);
         clusterFilterAnchor.current = null;
       }
     }
@@ -288,7 +293,7 @@ export default function CarteScreen() {
         scheduleSearch(bounds);
       }
     }
-  }, [searchBounds, doSearch, scheduleSearch, clusterFilter]);
+  }, [searchBounds, doSearch, scheduleSearch, clusterFilter, proClusterFilter]);
 
   // The tour is OFFERED, never forced (Scott 2026-10-24): during the account's
   // first week, until it was opened or closed, a « Découvrir askandgo » pill
@@ -396,6 +401,8 @@ export default function CarteScreen() {
               <PlaceSearchBar
                 onSelect={(p) => { setSearchPlace(p); flyToPin([p.lng, p.lat], { zoom: PLACE_ZOOM, centered: true }); }}
                 bias={{ lng: (currentLocation ?? center)[0], lat: (currentLocation ?? center)[1] }}
+                pros={filteredProsByType}
+                onProSelect={(pro) => router.push(`/(auth)/pro/${pro.user_id}`)}
               />
             </View>
             <View style={[styles.topControls, { top: insets.top + spacing.xs + 52 }]}>
@@ -429,6 +436,16 @@ export default function CarteScreen() {
                 setHighlightedPinId(null);
                 // The pro page is a full page now (2026-10-25): push it.
                 router.push(`/(auth)/pro/${pro.user_id}`);
+              }}
+              onProClusterPress={(inside) => {
+                suppressMapPressUntil.current = Date.now() + 400;
+                setTappedPoint(null);
+                setSelectedActivity(null);
+                setHighlightedPinId(null);
+                setClusterFilter(null);
+                setProClusterFilter(inside);
+                clusterFilterAnchor.current = currentBounds.current;
+                sheetRef.current?.showPros();
               }}
               proOfferings={filteredOfferingsByProfession}
               onProOfferingPress={(offering) => {
@@ -521,9 +538,16 @@ export default function CarteScreen() {
           proOfferings={filteredOfferingsByProfession}
           userLocation={currentLocation ?? center}
           highlightedItemId={highlightedPinId}
-          filterLabel={clusterFilter ? t('map.activitiesAtPoint', { count: clusterFilter.length }) : undefined}
-          onClearFilter={() => { setClusterFilter(null); clusterFilterAnchor.current = null; }}
-          onCollapse={() => { setClusterFilter(null); clusterFilterAnchor.current = null; }}
+          pros={proClusterFilter ?? filteredProsByType}
+          onProPress={(pro) => {
+            suppressMapPressUntil.current = Date.now() + 400;
+            router.push(`/(auth)/pro/${pro.user_id}`);
+          }}
+          filterLabel={proClusterFilter
+            ? t('map.prosAtPoint', { count: proClusterFilter.length })
+            : clusterFilter ? t('map.activitiesAtPoint', { count: clusterFilter.length }) : undefined}
+          onClearFilter={() => { setClusterFilter(null); setProClusterFilter(null); clusterFilterAnchor.current = null; }}
+          onCollapse={() => { setClusterFilter(null); setProClusterFilter(null); clusterFilterAnchor.current = null; }}
           onOpenChange={setListOpen}
           onItemPress={(a) => {
             // Tap-to-peek: first tap on a card highlights the pin on

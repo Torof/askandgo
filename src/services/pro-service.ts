@@ -126,6 +126,13 @@ export interface NearbyPro {
   // the map's sport filter applies to storefront pins too (Scott 2026-10-16:
   // « seulement les pros qui font du canyon »). Empty = no offering yet.
   sport_keys?: string[];
+  // The map's « Pros » list (Scott 2026-12-10): place under the name, a
+  // picture (the cover, else an outing photo, else the pin photo) and the
+  // lowest price of the pro's outings (« dès 55 € »). Present only on getNearby.
+  primary_location_name?: string;
+  cover_url?: string | null;
+  thumb_url?: string | null;
+  min_price_eur?: number | null;
 }
 
 export const proService = {
@@ -295,7 +302,7 @@ export const proService = {
     // must not pretend to be live.
     let query = supabase
       .from('pro_profiles')
-      .select('user_id, display_name, primary_lng, primary_lat, pin_image_url, pin_icon, profession, professions, tagline, description, status')
+      .select('user_id, display_name, primary_lng, primary_lat, primary_location_name, pin_image_url, pin_icon, profession, professions, tagline, description, cover_url, status')
       .eq('status', 'approved')
       .order('display_name', { ascending: true })
       .limit(MAP_FETCH_CAP);
@@ -321,12 +328,19 @@ export const proService = {
     // Sports offered, for the sport filter (same source as the offering pins).
     const { data: offerings } = await supabase
       .from('pro_offerings_with_coords')
-      .select('pro_id, sport_key')
+      .select('pro_id, sport_key, price_eur, image_url')
       .in('pro_id', pros.map((p) => p.user_id));
     const sportsByPro = new Map<string, Set<string>>();
-    for (const o of (offerings ?? []) as { pro_id: string; sport_key: string }[]) {
+    const minPriceByPro = new Map<string, number>();
+    const imageByPro = new Map<string, string>();
+    for (const o of (offerings ?? []) as { pro_id: string; sport_key: string; price_eur: number | null; image_url: string | null }[]) {
       if (!sportsByPro.has(o.pro_id)) sportsByPro.set(o.pro_id, new Set());
       sportsByPro.get(o.pro_id)!.add(o.sport_key);
+      if (o.price_eur != null) {
+        const prev = minPriceByPro.get(o.pro_id);
+        if (prev === undefined || o.price_eur < prev) minPriceByPro.set(o.pro_id, o.price_eur);
+      }
+      if (o.image_url && !imageByPro.has(o.pro_id)) imageByPro.set(o.pro_id, o.image_url);
     }
     return pros.map((p) => {
       const s = byId.get(p.user_id);
@@ -335,6 +349,8 @@ export const proService = {
         avg_rating: (s?.avg_rating ?? null) as number | null,
         review_count: (s?.review_count ?? 0) as number,
         sport_keys: [...(sportsByPro.get(p.user_id) ?? [])],
+        min_price_eur: minPriceByPro.get(p.user_id) ?? null,
+        thumb_url: p.cover_url ?? imageByPro.get(p.user_id) ?? p.pin_image_url ?? null,
       };
     });
   },

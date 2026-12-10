@@ -3,11 +3,12 @@ import { View, Pressable, ActivityIndicator, StyleSheet, type TextInput } from '
 import { AppText, AppTextInput } from '@/components/app-text';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Search, X, MapPin, Pencil } from 'lucide-react-native';
+import { Search, X, MapPin, Pencil, BadgeCheck } from 'lucide-react-native';
 import { useColors } from '@/hooks/use-theme';
 import { fontSizes, spacing, radius } from '@/constants/theme';
 import type { AppColors } from '@/constants/colors';
 import { geocodeService, type PlaceResult } from '@/services/geocode-service';
+import { type NearbyPro } from '@/services/pro-service';
 
 interface Props {
   onSelect: (place: PlaceResult) => void;
@@ -16,11 +17,18 @@ interface Props {
   // text (no coords) — a "Utiliser « … »" row + keyboard submit. Callers that
   // need coordinates (map, discovery, channels) simply omit this.
   onFreeText?: (text: string) => void;
+  // Map only (Scott 2026-12-10): the pros of the displayed zone, matched by
+  // name, profession or sport above the places. Tapping one opens its page.
+  pros?: NearbyPro[];
+  onProSelect?: (pro: NearbyPro) => void;
 }
+
+const MAX_PRO_RESULTS = 5;
+const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 // Map place search (Photon). Type a place → pick → the map flies there and the
 // activities around load via the existing bounds search.
-export function PlaceSearchBar({ onSelect, bias, onFreeText }: Props) {
+export function PlaceSearchBar({ onSelect, bias, onFreeText, pros, onProSelect }: Props) {
   const { t } = useTranslation();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -43,6 +51,27 @@ export function PlaceSearchBar({ onSelect, bias, onFreeText }: Props) {
 
   const showResults = focused && debounced.length >= 2;
 
+  // Local match, no request: the pros are already loaded for the map.
+  // Names first, then professions / sports.
+  const proResults = useMemo(() => {
+    const q = fold(query.trim());
+    if (!pros || !onProSelect || q.length < 2) return [];
+    const byName: NearbyPro[] = [];
+    const byTrade: NearbyPro[] = [];
+    for (const p of pros) {
+      if (fold(p.display_name).includes(q)) { byName.push(p); continue; }
+      const codes = p.professions.length > 0 ? p.professions : (p.profession ? [p.profession] : []);
+      const words = [
+        ...codes.map((c) => t(`pro.profession.${c}`, { defaultValue: c })),
+        ...(p.sport_keys ?? []).map((k) => t(`sports.${k}`, { defaultValue: k })),
+      ];
+      if (words.some((w) => fold(w).includes(q))) byTrade.push(p);
+    }
+    return [...byName, ...byTrade].slice(0, MAX_PRO_RESULTS);
+  }, [query, pros, onProSelect, t]);
+  const showPros = focused && proResults.length > 0;
+  const showPlaces = showResults && (results?.length ?? 0) > 0;
+
   const reset = () => {
     setQuery('');
     setDebounced('');
@@ -51,6 +80,10 @@ export function PlaceSearchBar({ onSelect, bias, onFreeText }: Props) {
   };
   const pick = (place: PlaceResult) => {
     onSelect(place);
+    reset();
+  };
+  const pickPro = (pro: NearbyPro) => {
+    onProSelect?.(pro);
     reset();
   };
   const useFree = () => {
@@ -87,7 +120,7 @@ export function PlaceSearchBar({ onSelect, bias, onFreeText }: Props) {
         )}
       </View>
 
-      {((showResults && (results?.length ?? 0) > 0) || showFreeRow) && (
+      {(showPlaces || showPros || showFreeRow) && (
         <View style={styles.dropdown}>
           {showFreeRow && (
             <Pressable style={styles.row} onPress={useFree}>
@@ -97,7 +130,27 @@ export function PlaceSearchBar({ onSelect, bias, onFreeText }: Props) {
               </AppText>
             </Pressable>
           )}
-          {showResults && (results ?? []).map((item) => (
+          {showPros && (
+            <>
+              <AppText style={styles.sectionHead}>{t('map.searchSectionPros', { defaultValue: 'Pros' })}</AppText>
+              {proResults.map((p) => (
+                <Pressable key={p.user_id} style={styles.row} onPress={() => pickPro(p)}>
+                  <BadgeCheck size={16} color={colors.textSecondary} strokeWidth={2.2} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText style={styles.rowLabel} numberOfLines={1}>{p.display_name}</AppText>
+                    <AppText style={styles.rowSub} numberOfLines={1}>
+                      {[p.profession ? t(`pro.profession.${p.profession}`, { defaultValue: p.profession }) : null, p.primary_location_name]
+                        .filter(Boolean).join(' · ')}
+                    </AppText>
+                  </View>
+                </Pressable>
+              ))}
+              {showPlaces && (
+                <AppText style={styles.sectionHead}>{t('map.searchSectionPlaces', { defaultValue: 'Lieux' })}</AppText>
+              )}
+            </>
+          )}
+          {showPlaces && (results ?? []).map((item) => (
             <Pressable key={item.id} style={styles.row} onPress={() => pick(item)}>
               <MapPin size={16} color={colors.textSecondary} strokeWidth={2.2} />
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -133,5 +186,10 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
   },
   rowLabel: { color: colors.textPrimary, fontSize: fontSizes.sm, fontWeight: '700' },
   rowSub: { color: colors.textSecondary, fontSize: fontSizes.xs, marginTop: 1 },
+  sectionHead: {
+    color: colors.textSecondary, fontSize: fontSizes.xs - 1, fontWeight: '800',
+    letterSpacing: 0.7, textTransform: 'uppercase',
+    paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: 2,
+  },
   freeRowText: { flex: 1, color: colors.cta, fontSize: fontSizes.sm, fontWeight: '800' },
 });
