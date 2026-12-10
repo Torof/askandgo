@@ -923,22 +923,14 @@ export function ActivityDetail({
                   <AppMapView center={heroCenter} zoom={heroZoom} pins={heroPins} routeLine={heroRoute} waypoints={heroRoute ? activity.trace_geojson?.waypoints : undefined} compassEnabled={false} />
                 </View>
               )}
-              {/* Sport + kind on the map, title below (Scott 2026-12-09, planche
-                  v3): solid light pills stay legible on any map style, no
-                  scrim needed. Same order as the drawer, just lifted up. */}
+              {/* Sport label on the map, title below (Scott 2026-12-09, planche
+                  v3; the « Sortie entre passionnés » pill dropped 2026-12-10).
+                  Solid light pill: legible on any map style, no scrim. */}
               <View style={styles.heroPills} pointerEvents="none">
                 <View style={[styles.heroPill, styles.heroSportPill, { borderColor: sportAccent }]}>
                   <SportIcon sportKey={activity.sport_key} size={15} color={sportAccent} />
                   <AppText style={[styles.heroSportText, { color: sportAccent }]} numberOfLines={1}>
                     {t(`sports.${activity.sport_key}`, { defaultValue: activity.sport_key })}
-                  </AppText>
-                </View>
-                <View style={styles.heroPill}>
-                  {(activity.visibility === 'private_link' || activity.visibility === 'private_link_approval') && (
-                    <Lock size={12} color="#B45309" strokeWidth={2.6} />
-                  )}
-                  <AppText style={[styles.heroKindText, { color: sportAccent }]} numberOfLines={1}>
-                    {t('map.peerOuting', { defaultValue: 'Sortie entre passionnés' })}
                   </AppText>
                 </View>
               </View>
@@ -1639,7 +1631,6 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
   },
   heroSportPill: { borderWidth: 1.5 },
   heroSportText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  heroKindText: { fontSize: fontSizes.xs, fontWeight: '700' },
   mapMenuWrap: { position: 'absolute', top: spacing.sm, right: spacing.sm, alignItems: 'flex-end' },
   mapMenuBtn: {
     width: 36,
