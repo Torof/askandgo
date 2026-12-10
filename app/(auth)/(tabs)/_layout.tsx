@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { BottomTabBar, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { CommonActions } from '@react-navigation/native';
+import { CommonActions, useIsFocused } from '@react-navigation/native';
+import { useBottomSheetModalInternal } from '@gorhom/bottom-sheet';
+import { Portal } from '@gorhom/portal';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -86,9 +88,14 @@ function MessageTabIcon({ focused }: { focused: boolean }) {
 // The map is the heart of the app: its tab is a round button in the middle of
 // the bar, larger, half of it standing on the screen above (Scott 2026-12-09,
 // board « Barre de navigation », version without label). The bar is the stock
-// one; this wrapper reaches OVERHANG px up over the screen, lets touches through
-// everywhere but the button (box-none), and keeps the bar's own height for
-// useBottomTabBarHeight (the stock bar still measures itself).
+// one (it still measures itself for useBottomTabBarHeight).
+//
+// The button is rendered through the bottom-sheet PORTAL, not in the bar: the
+// map drawers live in that root portal, above the whole app, so a button inside
+// the bar had its top half cut by any open drawer (Scott 2026-12-10). In the
+// portal, with a zIndex, it sits on top of them. Only while the tabs are the
+// focused screen — a pushed page must not carry it.
+const BAR_H = 64; // tab bar height above the bottom inset
 const CENTRE = 64;
 const CENTRE_LIFT = 8; // circle centre this far below the bar's top edge
 const OVERHANG = CENTRE / 2 - CENTRE_LIFT;
@@ -98,6 +105,11 @@ function CentreTabBar(props: BottomTabBarProps) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { t } = useTranslation();
   const { state, navigation } = props;
+  const insets = useSafeAreaInsets();
+  const { hostName } = useBottomSheetModalInternal();
+  // The bar's context is the (tabs) screen of the parent stack: false as soon
+  // as a page is pushed over the tabs.
+  const tabsFocused = useIsFocused();
   const route = state.routes.find((r) => r.name === 'carte');
   const focused = state.routes[state.index]?.name === 'carte';
   const onPress = () => {
@@ -108,20 +120,27 @@ function CentreTabBar(props: BottomTabBarProps) {
     }
   };
   return (
-    <View style={{ marginTop: -OVERHANG, paddingTop: OVERHANG }} pointerEvents="box-none">
+    <>
       <BottomTabBar {...props} />
-      <View style={styles.centreSlot} pointerEvents="box-none">
-        <PressableScale
-          style={[styles.centre, focused ? styles.centreOn : styles.centreOff]}
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={t('tabs.carte')}
-          accessibilityState={{ selected: focused }}
-        >
-          <Map size={29} color={focused ? colors.onCta : colors.textPrimary} strokeWidth={2.3} />
-        </PressableScale>
-      </View>
-    </View>
+      {tabsFocused && (
+        <Portal hostName={hostName}>
+          <View
+            style={[styles.centreSlot, { bottom: BAR_H + insets.bottom + OVERHANG - CENTRE }]}
+            pointerEvents="box-none"
+          >
+            <PressableScale
+              style={[styles.centre, focused ? styles.centreOn : styles.centreOff]}
+              onPress={onPress}
+              accessibilityRole="button"
+              accessibilityLabel={t('tabs.carte')}
+              accessibilityState={{ selected: focused }}
+            >
+              <Map size={29} color={focused ? colors.onCta : colors.textPrimary} strokeWidth={2.3} />
+            </PressableScale>
+          </View>
+        </Portal>
+      )}
+    </>
   );
 }
 
@@ -216,7 +235,7 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.background,
           borderTopColor: colors.surface,
-          height: 64 + insets.bottom,
+          height: BAR_H + insets.bottom,
           paddingBottom: insets.bottom + 4,
           paddingTop: 8,
         },
@@ -345,7 +364,7 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   headerActionText: { color: colors.cta, fontSize: fontSizes.sm, fontWeight: '700' },
-  centreSlot: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
+  centreSlot: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 1000 },
   centre: {
     width: CENTRE, height: CENTRE, borderRadius: CENTRE / 2, borderWidth: 4, borderColor: colors.background,
     alignItems: 'center', justifyContent: 'center', ...shadows.cardFirm,
