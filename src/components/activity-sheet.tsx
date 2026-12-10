@@ -146,7 +146,9 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
   grabber: { height: 4, width: 40, borderRadius: 2, backgroundColor: colors.textMuted },
   content: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
+    // +8 (Scott 2026-12-10): the raised centre map button overhangs the bar by
+    // 24 — at 24 it grazed « Voir la sortie », this leaves a small gap.
+    paddingBottom: spacing.lg + spacing.sm,
     gap: spacing.sm,
   },
   closeBtn: { position: 'absolute', top: 2, right: spacing.lg, zIndex: 1, padding: 2 },
