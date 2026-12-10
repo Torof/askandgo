@@ -24,7 +24,7 @@ const MAX_SIZE = 36;
 const GAP = 1.5;         // white gap between two slices (px of arc)
 const MIN_SHARE = 0.08;  // smallest slice drawn, so a 1-in-20 stays visible
 
-function clusterSize(count: number): number {
+export function clusterSize(count: number): number {
   if (count < 2) return MIN_SIZE;
   // Whole pixels: a fractional box gets floored by layout while the svg draws
   // at full size, which clipped the outline on the bottom/right edges.

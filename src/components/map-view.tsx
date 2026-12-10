@@ -11,7 +11,7 @@ import { type ProOffering } from '@/services/pro-offering-service';
 import type { ActivityMark } from '@/hooks/use-my-activity-marks';
 import { ActivityPin, ACTIVITY_PIN_ANCHOR } from './activity-pin';
 import { ProPin, PRO_PIN_ANCHOR } from './pro-pin';
-import { ProClusterPin, PRO_CLUSTER_PIN_ANCHOR } from './pro-cluster-pin';
+import { ProClusterPin, PRO_CLUSTER_PIN_ANCHOR, MixedClusterPin, mixedClusterAnchor } from './pro-cluster-pin';
 import { proPinLook } from '@/utils/pro-pin-look';
 import { useSports } from '@/hooks/use-sports';
 import { ProOfferingPin, PRO_OFFERING_PIN_ANCHOR } from './pro-offering-pin';
@@ -179,7 +179,9 @@ type PinPointProps = { type: PinType; id: string; u: string };
 // the smallest pin key it contains. Supercluster's numeric cluster_id changes
 // whenever the index is rebuilt with new data; k does not, so a cluster that
 // survives a refetch keeps its marker (updated in place, no blink).
-type ClusterAgg = { u: Record<string, number>; k: string };
+// p = pro storefronts inside (Scott 2026-12-10): all pros → the gold « N PROS »
+// pin, some → the round count of the rest with a gold « + N PROS » tag.
+type ClusterAgg = { u: Record<string, number>; k: string; p: number };
 type PinPoint = Supercluster.PointFeature<PinPointProps>;
 type FanLeaf = { props: PinPointProps; lng: number; lat: number };
 type FanState = { key: string; center: [number, number]; zoom: number; radiusPx: number; leaves: FanLeaf[]; openedAt: number };
@@ -394,6 +396,7 @@ export function AppMapView({
   const cluster = useMemo(() => {
     const sig = [
       activities.map((a) => `a${a.id}:${a.lng}:${a.lat}:${a.sport_category ?? ''}`).join('|'),
+      pros.map((p) => `p${p.user_id}:${p.primary_lng}:${p.primary_lat}`).join('|'),
       proOfferings.map((o) => `o${o.id}:${o.lng}:${o.lat}:${o.sport_category ?? ''}`).join('|'),
     ].join('#');
     if (clusterCache.current?.sig === sig) return clusterCache.current.sc;
@@ -406,10 +409,12 @@ export function AppMapView({
       // clean. Dial down (44/40) for more declustering, up (56) if busy.
       radius: 48,
       maxZoom: 20,
-      map: (p) => ({ u: { [p.u]: 1 }, k: `${p.type}:${p.id}` }),
+      // Pros stay out of the ring: it colours the outings the round count shows.
+      map: (p) => ({ u: p.type === 'pro' ? {} : { [p.u]: 1 }, k: `${p.type}:${p.id}`, p: p.type === 'pro' ? 1 : 0 }),
       reduce: (acc, p) => {
         for (const k in p.u) acc.u[k] = (acc.u[k] ?? 0) + (p.u[k] ?? 0);
         if (p.k < acc.k) acc.k = p.k;
+        acc.p += p.p;
       },
     });
     const points: PinPoint[] = [
@@ -417,6 +422,11 @@ export function AppMapView({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [a.lng, a.lat] },
         properties: { type: 'activity', id: a.id, u: a.sport_category ?? '' },
+      })),
+      ...pros.map<PinPoint>((p) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [p.primary_lng, p.primary_lat] },
+        properties: { type: 'pro', id: p.user_id, u: '' },
       })),
       ...proOfferings.map<PinPoint>((o) => ({
         type: 'Feature',
@@ -427,36 +437,13 @@ export function AppMapView({
     sc.load(points);
     clusterCache.current = { sig, sc };
     return sc;
-  }, [activities, proOfferings]);
-
-  // Pro storefronts cluster AMONG THEMSELVES (Scott 2026-12-10): mixed into
-  // the outing clusters, thirty bureaux in one village vanished inside a
-  // silent « 41 ». Their own index → their own gold « N PROS » pin, drawn
-  // above the round clusters; tapping it lists them (no zoom: bureaux in one
-  // village never separate, and the list is the point).
-  const proClusterCache = useRef<{ sig: string; sc: Supercluster<PinPointProps> } | null>(null);
-  const proCluster = useMemo(() => {
-    const sig = pros.map((p) => `p${p.user_id}:${p.primary_lng}:${p.primary_lat}`).join('|');
-    if (proClusterCache.current?.sig === sig) return proClusterCache.current.sc;
-    const sc = new Supercluster<PinPointProps>({ radius: 48, maxZoom: 20 });
-    sc.load(pros.map<PinPoint>((p) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [p.primary_lng, p.primary_lat] },
-      properties: { type: 'pro', id: p.user_id, u: '' },
-    })));
-    proClusterCache.current = { sig, sc };
-    return sc;
-  }, [pros]);
+  }, [activities, pros, proOfferings]);
 
   const clusters = useMemo(
     // round (not floor) so declustering happens ~half a zoom level earlier
     // — floor made pins feel "stuck" clustered until a full level crossed.
     () => cluster.getClusters(bounds, Math.round(currentZoom)),
     [cluster, bounds, currentZoom],
-  );
-  const proClusters = useMemo(
-    () => proCluster.getClusters(bounds, Math.round(currentZoom)),
-    [proCluster, bounds, currentZoom],
   );
 
   // Google-style on-map labels: a SymbolLayer fed by the DECLUSTERED points
@@ -466,9 +453,7 @@ export function AppMapView({
   // pro blue). Ratings wait until the nearby views expose an aggregate.
   const labelShape = useMemo(() => {
     // Fan open: no native label at all — the fan draws its own, above the halo.
-    // Single pros get their name label too (their groups, like clusters, none).
-    const singlePros = proClusters.filter((f): f is PinPoint => !('cluster' in f.properties && f.properties.cluster));
-    const labelled: (typeof clusters)[number][] = fan ? [] : [...clusters, ...singlePros];
+    const labelled: (typeof clusters)[number][] = fan ? [] : clusters;
     const features = labelled.flatMap((f) => {
       const p = f.properties as PinPointProps | (Supercluster.ClusterProperties & PinPointProps);
       if ('cluster' in p && p.cluster) return [];
@@ -520,7 +505,7 @@ export function AppMapView({
       }];
     });
     return { type: 'FeatureCollection' as const, features };
-  }, [clusters, proClusters, fan, activityMap, proMap, offeringMap, colors, proUniverse, activityMark]);
+  }, [clusters, fan, activityMap, proMap, offeringMap, colors, proUniverse, activityMark]);
 
   useEffect(() => {
     if (flyTo && cameraRef.current) {
@@ -1023,7 +1008,8 @@ export function AppMapView({
           // stays above everything.
           const rank = (f: typeof a) => {
             const pr = f.properties as PinPointProps | (Supercluster.ClusterProperties & PinPointProps);
-            if ('cluster' in pr && pr.cluster) return 1;
+            // A group of pros only (gold) sits above the round clusters.
+            if ('cluster' in pr && pr.cluster) return (pr as unknown as Partial<ClusterAgg>).p === pr.point_count ? 1.5 : 1;
             if ('type' in pr && pr.type === 'activity' && pr.id === selectedActivity?.id) return 2;
             return 0;
           };
@@ -1044,12 +1030,43 @@ export function AppMapView({
           const segments: ClusterSegment[] = UNIVERSE_ORDER
             .filter((k) => (agg[k] ?? 0) > 0)
             .map((k) => ({ color: SPORT_CATEGORY_COLORS[k] ?? colors.cta, count: agg[k] ?? 0 }));
+          const proCount = aggProps.p ?? 0;
+
+          // Only pros: the gold « N PROS » pin — tapping it lists them (no
+          // zoom: bureaux in one village never separate, the list is the point).
+          if (proCount === count) {
+            return (
+              <Mapbox.MarkerView
+                key={`procluster-${stableKey}`}
+                id={`procluster-${stableKey}`}
+                coordinate={[lng, lat]}
+                anchor={PRO_CLUSTER_PIN_ANCHOR}
+                allowOverlap
+              >
+                <Pressable
+                  onPressIn={stampMarkerTouch}
+                  hitSlop={10}
+                  onPress={() => {
+                    const inside = cluster.getLeaves(clusterId, Infinity)
+                      .map((l) => proMap.get(l.properties.id))
+                      .filter((p): p is NearbyPro => !!p);
+                    onProClusterPress?.(inside);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${count} pros`}
+                >
+                  <ProClusterPin count={count} />
+                </Pressable>
+              </Mapbox.MarkerView>
+            );
+          }
 
           return (
             <Mapbox.MarkerView
               key={`cluster-${stableKey}`}
               id={`cluster-${stableKey}`}
               coordinate={[lng, lat]}
+              anchor={proCount > 0 ? mixedClusterAnchor(count - proCount) : undefined}
               allowOverlap
             >
               {/* hitSlop: the disc is 26-36 px, the touch target stays ≥ 44. */}
@@ -1099,7 +1116,9 @@ export function AppMapView({
                   cameraRef.current?.setCamera({ centerCoordinate: [lng, lat], zoomLevel: 18, animationDuration: 300 });
                 }
               }}>
-                <ClusterPin count={count} segments={segments} />
+                {proCount > 0
+                  ? <MixedClusterPin count={count - proCount} segments={segments} proCount={proCount} />
+                  : <ClusterPin count={count} segments={segments} />}
               </Pressable>
             </Mapbox.MarkerView>
           );
@@ -1108,44 +1127,6 @@ export function AppMapView({
         // Individual pin — branch on type for shape + tap handler.
         const pinProps = props as PinPointProps;
         return pinMarker(pinProps, lng, lat);
-      })}
-
-      {/* Pro storefronts, after the outing pins and clusters so they sit on
-          top: single pros as their pin, groups as the gold « N PROS » pin. */}
-      {proClusters.map((feature) => {
-        const lng = feature.geometry.coordinates[0] ?? 0;
-        const lat = feature.geometry.coordinates[1] ?? 0;
-        const props = feature.properties as PinPointProps | (Supercluster.ClusterProperties & PinPointProps);
-        if ('cluster' in props && props.cluster) {
-          const clusterId = (props.cluster_id ?? 0) as number;
-          const count = (props.point_count ?? 0) as number;
-          const leaves = proCluster.getLeaves(clusterId, Infinity);
-          // Stable key: the smallest pro id inside (cluster ids renumber on rebuild).
-          const stableKey = leaves.reduce((k, l) => (l.properties.id < k ? l.properties.id : k), leaves[0]?.properties.id ?? String(clusterId));
-          return (
-            <Mapbox.MarkerView
-              key={`procluster-${stableKey}`}
-              id={`procluster-${stableKey}`}
-              coordinate={[lng, lat]}
-              anchor={PRO_CLUSTER_PIN_ANCHOR}
-              allowOverlap
-            >
-              <Pressable
-                onPressIn={stampMarkerTouch}
-                hitSlop={10}
-                onPress={() => {
-                  const inside = leaves.map((l) => proMap.get(l.properties.id)).filter((p): p is NearbyPro => !!p);
-                  onProClusterPress?.(inside);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`${count} pros`}
-              >
-                <ProClusterPin count={count} />
-              </Pressable>
-            </Mapbox.MarkerView>
-          );
-        }
-        return pinMarker(props as PinPointProps, lng, lat);
       })}
 
       {/* The fan: halo under, then the spread pins, drawn after every other
